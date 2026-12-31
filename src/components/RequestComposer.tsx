@@ -220,10 +220,10 @@ export function RequestComposer({
 
       <p className="mt-3.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-1 text-[12px] leading-relaxed text-slate-ink">
         <span className="font-mono text-[10.5px] font-medium uppercase tracking-wider text-navy">
-          Phase 3
+          BriefReady
         </span>
         <span>
-          Extracts structured requirements via Gemini, then runs the independent Evidence Gate (verbatim quote offsets, negation checks, ambiguity flags, and conflict detection).
+          Extracts requirements via Gemini, verifies every quote in the independent Evidence Gate, and builds an editable brief, checklist, and client questions.
         </span>
       </p>
     </section>

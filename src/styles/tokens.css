@@ -113,3 +113,16 @@
   background-color: rgba(248, 204, 201, 0.95);
   box-shadow: inset 0 -2.5px 0 var(--color-rose-ink);
 }
+
+@media print {
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+
+  body,
+  html {
+    background: #ffffff !important;
+  }
+}
