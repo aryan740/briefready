@@ -842,6 +842,53 @@ export function buildWorkspaceDraft(analysis: AnalyzeResponse): WorkspaceDraft {
     });
   }
 
+  // Ensure every unresolved brief domain (including developer_responsibilities) gets a
+  // relevant clarification question even if the AI omitted a `missing` candidate for it.
+  const sectionToCategory: Record<BriefSectionKey, RequirementCategory> = {
+    objective: 'objective',
+    deliverables_features: 'deliverables_features',
+    exclusions: 'constraints_exclusions',
+    budget: 'budget',
+    timeline: 'deadline',
+    client_responsibilities: 'client_responsibilities',
+    developer_responsibilities: 'developer_responsibilities',
+    acceptance_criteria: 'acceptance_criteria',
+  };
+
+  for (const section of briefSections) {
+    if (section.status !== 'unresolved') continue;
+    const category = sectionToCategory[section.key];
+    if (coveredMissingCats.has(category)) continue;
+
+    const alreadyAsked = questions.some(
+      (q) =>
+        q.linkedSectionKey === section.key ||
+        q.category === category
+    );
+    if (alreadyAsked) continue;
+
+    coveredMissingCats.add(category);
+    const rule = PRIORITY_RULE_REASON[category];
+    const text = MISSING_QUESTION_TEXT[category];
+    pushQuestion({
+      id: `q-missing-${category}`,
+      priority: rule.priority,
+      category,
+      linkedSectionKey: section.key,
+      conflictId: null,
+      question: text,
+      originalQuestion: text,
+      reason: rule.reason,
+      evidence: null,
+      secondaryEvidence: null,
+      provenance: 'source_derived',
+      clarificationStatus: 'open',
+      resolved: false,
+      clientAnswer: '',
+      approvedStatement: '',
+    });
+  }
+
   const priorityOrder: Record<QuestionPriority, number> = {
     high: 0,
     medium: 1,

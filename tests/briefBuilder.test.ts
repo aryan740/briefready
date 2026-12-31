@@ -332,4 +332,43 @@ Timing: ideally live by the end of next month, though we're flexible about movin
       'Unverified model prose'
     );
   });
+
+  it('generates clarification questions for missing domains including developer_responsibilities even when omitted by AI', () => {
+    const sourceText = 'Need a website. Make it modern.';
+    const analysis = makeAnalysis(sourceText, {
+      projectSummary: 'Website request.',
+      requirements: [
+        {
+          category: 'deliverables_features',
+          status: 'confirmed',
+          title: 'Website deliverable',
+          statement: 'Build a website.',
+          sourceQuote: 'Need a website.',
+          rationale: 'Direct.',
+        },
+        // Deliberately omit `developer_responsibilities`, `client_responsibilities`, `budget`, `deadline`
+      ],
+    });
+
+    const draft = buildWorkspaceDraft(analysis);
+    const categoriesAsked = draft.questions.map((q) => q.category);
+    expect(categoriesAsked).toContain('developer_responsibilities');
+    expect(categoriesAsked).toContain('client_responsibilities');
+    expect(categoriesAsked).toContain('budget');
+    expect(categoriesAsked).toContain('deadline');
+
+    // Recovered "Make it modern" finding must produce an actionable clarification question
+    expect(
+      draft.questions.some(
+        (q) => q.evidence && q.evidence.quote === 'Make it modern'
+      )
+    ).toBe(true);
+
+    // No duplicate questions per missing category
+    const devQuestions = draft.questions.filter(
+      (q) => q.category === 'developer_responsibilities'
+    );
+    expect(devQuestions).toHaveLength(1);
+    expect(devQuestions[0].linkedSectionKey).toBe('developer_responsibilities');
+  });
 });

@@ -219,4 +219,64 @@ Timing: ideally live by the end of next month, though we're flexible about movin
     const signals = detectPromptInjectionSignals(text);
     expect(signals.length).toBeGreaterThanOrEqual(2);
   });
+
+  it('recovers explicit vague phrase "Make it modern" as Unclear when AI candidate is rejected, preserving exact offsets', () => {
+    const text = 'Need a website. Make it modern and fast.';
+    const candidate: CandidateAnalysis = {
+      projectSummary: 'Website build.',
+      requirements: [
+        {
+          category: 'deliverables_features',
+          status: 'confirmed',
+          title: 'Website',
+          statement: 'Build a website.',
+          sourceQuote: 'Need a website.',
+          rationale: 'Direct.',
+        },
+        {
+          // Rejected because quote is paraphrased instead of verbatim "Make it modern"
+          category: 'acceptance_criteria',
+          status: 'unclear',
+          title: 'Modern aesthetic',
+          statement: 'Modern design requested.',
+          sourceQuote: 'give it a sleek contemporary vibe',
+          rationale: 'Paraphrased.',
+        },
+      ],
+    };
+
+    const result = runEvidenceGate(text, candidate);
+    expect(result.rejectedRequirements).toHaveLength(1);
+
+    const recovered = result.requirements.find((r) => r.sourceQuote === 'Make it modern');
+    expect(recovered).toBeDefined();
+    expect(recovered!.status).toBe('unclear');
+    expect(recovered!.originalStatus).toBe('unclear');
+    expect(text.slice(recovered!.quoteStart!, recovered!.quoteEnd!)).toBe('Make it modern');
+    expect(recovered!.flags.some((f) => f.type === 'ambiguity')).toBe(true);
+    expect(result.verificationReport.ambiguityCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it('does NOT duplicate vague phrase if already covered by an accepted requirement span', () => {
+    const text = 'Need a website. Make it modern.';
+    const candidate: CandidateAnalysis = {
+      projectSummary: 'Website build.',
+      requirements: [
+        {
+          category: 'acceptance_criteria',
+          status: 'unclear',
+          title: 'Modern design expectation',
+          statement: 'Client requested modern styling without measurable criteria.',
+          sourceQuote: 'Make it modern.',
+          rationale: 'Subjective wording.',
+        },
+      ],
+    };
+
+    const result = runEvidenceGate(text, candidate);
+    const matching = result.requirements.filter((r) =>
+      (r.sourceQuote ?? '').includes('Make it modern')
+    );
+    expect(matching).toHaveLength(1);
+  });
 });

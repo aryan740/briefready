@@ -52,6 +52,63 @@ const AMBIGUITY_PATTERNS: AmbiguityRule[] = [
   { term: 'temporary / optional qualifier', pattern: /\b(?:for\s+now|optional)\b/i, downgradeCategories: 'none' },
 ];
 
+const SUBJECTIVE_VAGUE_PHRASES: Array<{ label: string; pattern: RegExp }> = [
+  {
+    label: 'make it modern / aesthetic',
+    pattern: /\bmake\s+(?:it|this|the\s+(?:site|website|app|page|store|portal|design))\s+(?:look\s+)?(?:more\s+)?(?:modern|sleek|minimalist|fresh|clean|professional|better|pop)\b/gi,
+  },
+  {
+    label: 'modern / sleek look',
+    pattern: /\b(?:modern|sleek|fresh|cutting[\s-]edge|visually\s+appealing|world[\s-]class|stunning)\s+(?:look|feel|design|ui|aesthetic|website|site|experience)\b/gi,
+  },
+  {
+    label: 'user-friendly / intuitive',
+    pattern: /\b(?:user[\s-]friendly|easy\s+to\s+use|intuitive|seamless|robust|enterprise[\s-]grade|high[\s-]quality|best\s+practices)\b/gi,
+  },
+];
+
+/**
+ * Conservative deterministic coverage scan for explicit vague/subjective phrases
+ * not already represented inside any accepted requirement span (e.g., if the AI
+ * omitted them or its candidate for them was rejected by the Evidence Gate).
+ * Always classifies recovered phrases as `unclear` — never `confirmed`.
+ */
+export function findUncoveredVaguePhrases(
+  sourceText: string,
+  coveredSpans: Array<{ start: number; end: number }>
+): Array<{ label: string; quote: string; start: number; end: number }> {
+  const recovered: Array<{ label: string; quote: string; start: number; end: number }> = [];
+  const seenSpans = new Set<string>();
+
+  for (const rule of SUBJECTIVE_VAGUE_PHRASES) {
+    rule.pattern.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = rule.pattern.exec(sourceText)) !== null) {
+      const quote = match[0];
+      const start = match.index;
+      const end = start + quote.length;
+
+      const key = `${start}-${end}`;
+      if (seenSpans.has(key)) continue;
+
+      const alreadyCovered = coveredSpans.some((span) =>
+        spansOverlap(start, end, span.start, span.end)
+      );
+      if (alreadyCovered) continue;
+
+      const overlapsRecovered = recovered.some((r) =>
+        spansOverlap(start, end, r.start, r.end)
+      );
+      if (overlapsRecovered) continue;
+
+      seenSpans.add(key);
+      recovered.push({ label: rule.label, quote, start, end });
+    }
+  }
+
+  return recovered;
+}
+
 const PROMPT_INJECTION_RULES: Array<{ label: string; pattern: RegExp }> = [
   {
     label: 'Instruction-override phrasing detected',
@@ -669,6 +726,48 @@ export function runEvidenceGate(
       quoteEnd: match.end,
       rationale,
       flags,
+      conflictIds: [],
+    });
+  }
+
+  // Conservative deterministic ambiguity coverage check:
+  // If an explicit vague/subjective phrase (e.g. "Make it modern") is not covered by any
+  // accepted requirement (e.g., omitted or its AI candidate was rejected), surface it as `unclear`.
+  const coveredSpans = requirements
+    .filter(
+      (req): req is VerifiedRequirement & { quoteStart: number; quoteEnd: number } =>
+        req.quoteStart !== null && req.quoteEnd !== null
+    )
+    .map((req) => ({ start: req.quoteStart, end: req.quoteEnd }));
+
+  const uncoveredVague = findUncoveredVaguePhrases(sourceText, coveredSpans);
+  for (const phrase of uncoveredVague) {
+    const dedupeKey = `acceptance_criteria|unclear|clarify subjective phrasing: "${phrase.quote.toLowerCase()}"`;
+    if (seenClaims.has(dedupeKey)) continue;
+    seenClaims.add(dedupeKey);
+
+    ambiguityCount += 1;
+    requirements.push({
+      id: `req-${requirements.length + 1}`,
+      category: 'acceptance_criteria',
+      status: 'unclear',
+      originalStatus: 'unclear',
+      title: `Clarify subjective phrasing: "${phrase.quote}"`,
+      statement: `The request says "${phrase.quote}" without measurable acceptance criteria — confirm specific design or quality expectations before committing.`,
+      sourceQuote: phrase.quote,
+      quoteStart: phrase.start,
+      quoteEnd: phrase.end,
+      rationale:
+        'Conservative deterministic coverage check surfaced explicit vague phrasing not represented in accepted AI findings.',
+      flags: [
+        {
+          type: 'ambiguity',
+          severity: 'warning',
+          message:
+            'Explicit vague/subjective phrasing was not represented in accepted AI findings and has been surfaced as Unclear.',
+          matchedTerms: [phrase.label],
+        },
+      ],
       conflictIds: [],
     });
   }

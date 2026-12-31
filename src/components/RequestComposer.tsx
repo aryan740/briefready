@@ -193,7 +193,7 @@ export function RequestComposer({
           >
             <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
             <span>
-              When you analyse, text is sent through our server to Google&rsquo;s Gemini API for extraction. BriefReady does not store or log raw client requests.
+              When you analyse, text is sent through our server to Google&rsquo;s Gemini API. BriefReady does not store or log requests — do not paste confidential client information.
             </span>
           </p>
 
