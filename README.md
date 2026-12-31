@@ -4,8 +4,8 @@
 
 BriefReady helps freelancers and small teams turn ambiguous client requests into evidence-backed project briefs without inventing requirements.
 
-> **Current status: Phase 2 — Express backend, Google Gemini structured JSON integration, shared Zod schemas, and basic verbatim quote validation.**  
-> The full independent Evidence Gate (negations, conflicts, editing workbench, readiness indicator, and exports) is planned for Phase 3.
+> **Current status: Phase 3 — Live Gemini (`gemini-3.5-flash-lite`) integration, independent Evidence Gate, conflict/negation/ambiguity checks, interactive source highlighting, and verification report.**  
+> Editing, checklists, client Q&A, readiness scoring, and exports are planned for the next phase.
 
 ## What's Included Through Phase 2
 
