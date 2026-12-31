@@ -289,6 +289,9 @@ export function detectSourceConflicts(sourceText: string): DetectedConflict[] {
   const inclusionRe =
     /\b(?:need(?:s|ed)?|must\s+(?:have|include)|require(?:s|d)?|include(?:s|d)?|want(?:s|ed|ing)?|should\s+(?:have|include)|mentioned\s+wanting|asked\s+(?:for|if)|worth\s+scoping)\b/i;
 
+  const scopeExclusionGuard =
+    /\b(?:phase\s*[2-9]|later\s+phase|future\s+phase|down\s+the\s+road|separately|after\s+launch|post[\s-]launch|if\s+budget\s+allows|nice[\s-]to[\s-]have|optional(?:ly)?)\b/i;
+
   for (const topic of scopeTopics) {
     const excluded = sentences.filter(
       (s) => topic.pattern.test(s.text) && exclusionRe.test(s.text)
@@ -297,7 +300,9 @@ export function detectSourceConflicts(sourceText: string): DetectedConflict[] {
       (s) =>
         topic.pattern.test(s.text) &&
         inclusionRe.test(s.text) &&
-        !exclusionRe.test(s.text)
+        !exclusionRe.test(s.text) &&
+        // Do not flag explicitly deferred/optional/phased ideas as hard contradictions.
+        !scopeExclusionGuard.test(s.text)
     );
 
     if (excluded.length > 0 && included.length > 0) {
@@ -318,8 +323,16 @@ export function detectSourceConflicts(sourceText: string): DetectedConflict[] {
       const [left, right] = clauses;
       const leftExcl = topic.pattern.test(left.text) && exclusionRe.test(left.text);
       const rightExcl = topic.pattern.test(right.text) && exclusionRe.test(right.text);
-      const leftIncl = topic.pattern.test(left.text) && inclusionRe.test(left.text) && !exclusionRe.test(left.text);
-      const rightIncl = topic.pattern.test(right.text) && inclusionRe.test(right.text) && !exclusionRe.test(right.text);
+      const leftIncl =
+        topic.pattern.test(left.text) &&
+        inclusionRe.test(left.text) &&
+        !exclusionRe.test(left.text) &&
+        !scopeExclusionGuard.test(left.text);
+      const rightIncl =
+        topic.pattern.test(right.text) &&
+        inclusionRe.test(right.text) &&
+        !exclusionRe.test(right.text) &&
+        !scopeExclusionGuard.test(right.text);
       if ((leftExcl && rightIncl) || (rightExcl && leftIncl)) {
         push(
           'scope',
@@ -339,8 +352,15 @@ export function detectSourceConflicts(sourceText: string): DetectedConflict[] {
   const flexibleRe =
     /\b(?:flexible|no\s+rush|no\s+hard\s+deadline|moving\s+into\s+q[1-4]|slide\s+into\s+q[1-4]|whenever|rough\s+timeline)\b/i;
 
-  const urgentMatches = sentences.filter((s) => urgentRe.test(s.text));
-  const flexibleMatches = sentences.filter((s) => flexibleRe.test(s.text));
+  const phasedDeliveryGuard =
+    /\b(?:phase\s*[2-9]|v[2-9]\b|subsequent\s+phase|later\s+phase|next\s+phase|maintenance|ongoing\s+support|follow[\s-]up\s+release|post[\s-]launch)\b/i;
+
+  const urgentMatches = sentences.filter(
+    (s) => urgentRe.test(s.text) && !phasedDeliveryGuard.test(s.text)
+  );
+  const flexibleMatches = sentences.filter(
+    (s) => flexibleRe.test(s.text) && !phasedDeliveryGuard.test(s.text)
+  );
 
   if (urgentMatches.length > 0 && flexibleMatches.length > 0) {
     const firstUrgent = urgentMatches[0];
@@ -378,7 +398,9 @@ export function detectSourceConflicts(sourceText: string): DetectedConflict[] {
     }
   }
 
-  // 3. Budget / commercial model conflicts
+  // 3. Budget / commercial model conflicts (ignoring optional post-launch/maintenance arrangements)
+  const optionalPricingGuard =
+    /\b(?:optional|later|maintenance|ongoing\s+support|post[\s-]launch|after\s+launch|phase\s*[2-9]|alternatively|add[\s-]on|separate(?:ly)?)\b/i;
   const fixedPriceRe = /\bfixed[\s-]price|lump\s+sum|flat\s+fee\b/i;
   const retainerHourlyRe = /\bhourly|retainer|time\s+and\s+materials|monthly\s+rate\b/i;
   const fixedSent = sentences.find((s) => fixedPriceRe.test(s.text));
@@ -386,13 +408,15 @@ export function detectSourceConflicts(sourceText: string): DetectedConflict[] {
 
   if (fixedSent && retainerSent) {
     if (fixedSent.start !== retainerSent.start) {
-      push(
-        'budget',
-        'medium',
-        'Commercial model conflict: both fixed-price and hourly/retainer structures are mentioned.',
-        fixedSent,
-        retainerSent
-      );
+      if (!optionalPricingGuard.test(retainerSent.text) && !optionalPricingGuard.test(fixedSent.text)) {
+        push(
+          'budget',
+          'medium',
+          'Commercial model conflict: both fixed-price and hourly/retainer structures are mentioned for the same scope.',
+          fixedSent,
+          retainerSent
+        );
+      }
     } else {
       const clauses =
         splitContrastClauses(fixedSent) ??
@@ -405,13 +429,21 @@ export function detectSourceConflicts(sourceText: string): DetectedConflict[] {
         ((fixedPriceRe.test(clauses[0].text) && retainerHourlyRe.test(clauses[1].text)) ||
           (retainerHourlyRe.test(clauses[0].text) && fixedPriceRe.test(clauses[1].text)))
       ) {
-        push(
-          'budget',
-          'medium',
-          'Commercial model ambiguity: both fixed-price and retainer/hourly pricing are referenced.',
-          clauses[0],
-          clauses[1]
-        );
+        const retainerClause = retainerHourlyRe.test(clauses[1].text) ? clauses[1] : clauses[0];
+        const otherClause = retainerClause === clauses[1] ? clauses[0] : clauses[1];
+        // Do NOT treat optional maintenance/post-launch retainers or stated alternatives as contradictions.
+        const isOptionalOrAlternative =
+          optionalPricingGuard.test(fixedSent.text.slice(Math.max(0, retainerClause.start - fixedSent.start - 20), retainerClause.end - fixedSent.start)) ||
+          /\b(?:or\s+we\s+could|alternatively|option\s+for)\b/i.test(retainerClause.text);
+        if (!isOptionalOrAlternative) {
+          push(
+            'budget',
+            'medium',
+            'Commercial model ambiguity: both fixed-price and retainer/hourly pricing are referenced.',
+            otherClause,
+            retainerClause
+          );
+        }
       }
     }
   }
@@ -419,6 +451,9 @@ export function detectSourceConflicts(sourceText: string): DetectedConflict[] {
   const budgetRe = /(?:\$|€|£|USD\s*|INR\s*|₹)\s*([\d,]+(?:\.\d+)?)\s*(k|K|m|M)?\b/g;
   const amounts: Array<{ sent: SentenceSpan; raw: string; value: number }> = [];
   for (const s of sentences) {
+    if (optionalPricingGuard.test(s.text) || /\b(?:per\s+month|\/mo(?:nth)?|monthly\s+maintenance)\b/i.test(s.text)) {
+      continue;
+    }
     budgetRe.lastIndex = 0;
     let m: RegExpExecArray | null;
     while ((m = budgetRe.exec(s.text)) !== null) {
