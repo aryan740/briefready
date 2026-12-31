@@ -18,8 +18,10 @@ export type BriefSectionKey =
 
 export type BriefProvenance =
   | 'source_confirmed'
+  | 'client_clarified'
   | 'unresolved'
-  | 'user_edited';
+  | 'user_edited'
+  | 'not_applicable';
 
 export type ItemProvenance =
   | 'source_confirmed'
@@ -29,10 +31,27 @@ export type ItemProvenance =
 
 export type QuestionPriority = 'high' | 'medium' | 'low';
 
+export type ClarificationStatus =
+  | 'open'
+  | 'answer_recorded'
+  | 'approved'
+  | 'needs_followup';
+
 export interface EvidenceRef {
   quote: string;
   start: number;
   end: number;
+}
+
+/**
+ * Post-intake client clarification stored strictly separately from
+ * immutable original `evidenceRefs` so provenance is never conflated.
+ */
+export interface AppliedClarification {
+  questionId: string;
+  statement: string;
+  clientReply: string;
+  approvedAt: string;
 }
 
 export interface BriefSection {
@@ -44,8 +63,10 @@ export interface BriefSection {
   originalStatus: 'confirmed' | 'unresolved';
   provenance: BriefProvenance;
   originalProvenance: BriefProvenance;
+  nonApplicable: boolean;
   unresolvedNote: string | null;
   evidenceRefs: EvidenceRef[];
+  clarifications: AppliedClarification[];
 }
 
 export interface ChecklistItem {
@@ -67,14 +88,18 @@ export interface ClarificationQuestion {
   id: string;
   priority: QuestionPriority;
   category: RequirementCategory;
+  linkedSectionKey: BriefSectionKey;
+  conflictId: string | null;
   question: string;
   originalQuestion: string;
   reason: string;
   evidence: EvidenceRef | null;
   secondaryEvidence: EvidenceRef | null;
   provenance: ItemProvenance;
+  clarificationStatus: ClarificationStatus;
   resolved: boolean;
   clientAnswer: string;
+  approvedStatement: string;
 }
 
 export interface WorkspaceDraft {
@@ -84,10 +109,98 @@ export interface WorkspaceDraft {
   questions: ClarificationQuestion[];
 }
 
+export interface AnswerQualityAssessment {
+  isEmpty: boolean;
+  isAmbiguous: boolean;
+  matchedTerms: string[];
+  warning: string | null;
+}
+
+const AMBIGUOUS_ANSWER_RULES: Array<{ label: string; pattern: RegExp }> = [
+  { label: 'maybe / perhaps / possibly', pattern: /\b(?:maybe|perhaps|possibly|probably|might)\b/i },
+  { label: 'TBD / not sure / undecided', pattern: /\b(?:tbd|tbc|not\s+sure|undecided|uncertain|don't\s+know|unknown|we'll\s+see|still\s+deciding)\b/i },
+  { label: 'approximate / roughly / around', pattern: /\b(?:roughly|approx(?:imately)?|ballpark|around|somewhere\s+around|estimate)\b/i },
+  { label: 'ASAP / soon / flexible', pattern: /\b(?:asap|soon|flexible|whenever|no\s+rush)\b/i },
+  { label: 'depends / conditional', pattern: /\b(?:depends(?:\s+on)?|either\s+.+\s+or\s+|yes\s+and\s+no|if\s+possible)\b/i },
+];
+
+/**
+ * Evaluates a recorded client reply before approving it into the project brief.
+ * Prevents ambiguous or tentative replies from silently resolving critical gaps.
+ */
+export function assessClientAnswer(answer: string): AnswerQualityAssessment {
+  const trimmed = answer.trim();
+  if (trimmed.length === 0) {
+    return {
+      isEmpty: true,
+      isAmbiguous: false,
+      matchedTerms: [],
+      warning: 'Enter the client reply before approving an update.',
+    };
+  }
+
+  const matchedTerms = AMBIGUOUS_ANSWER_RULES.filter((rule) =>
+    rule.pattern.test(trimmed)
+  ).map((rule) => rule.label);
+
+  if (matchedTerms.length > 0) {
+    return {
+      isEmpty: false,
+      isAmbiguous: true,
+      matchedTerms,
+      warning:
+        'This reply still sounds tentative or unresolved. Keep the decision unresolved / ask a follow-up rather than locking it as confirmed.',
+    };
+  }
+
+  if (trimmed.length < 4) {
+    return {
+      isEmpty: false,
+      isAmbiguous: true,
+      matchedTerms: ['very short reply'],
+      warning: 'This reply is too brief to verify unambiguously — clarify before locking it in.',
+    };
+  }
+
+  return {
+    isEmpty: false,
+    isAmbiguous: false,
+    matchedTerms: [],
+    warning: null,
+  };
+}
+
+export function mapCategoryToSectionKey(
+  category: RequirementCategory,
+  isExclusion = false
+): BriefSectionKey {
+  switch (category) {
+    case 'objective':
+      return 'objective';
+    case 'deliverables_features':
+      return 'deliverables_features';
+    case 'constraints_exclusions':
+      return isExclusion ? 'exclusions' : 'deliverables_features';
+    case 'deadline':
+      return 'timeline';
+    case 'budget':
+      return 'budget';
+    case 'client_responsibilities':
+      return 'client_responsibilities';
+    case 'developer_responsibilities':
+      return 'developer_responsibilities';
+    case 'acceptance_criteria':
+      return 'acceptance_criteria';
+  }
+}
+
 const EXCLUSION_PATTERN =
   /\b(?:do\s+not\s+(?:include|need|build|store|add|collect)|don't\s+(?:include|need|build)|must\s+not|out\s+of\s+scope|exclud(?:e|es|ed|ing)|no\s+(?:mobile|native|ios|android|sms|text|online\s+payments?|payments?|insurance|blog|cms|medical\s+records?)|without\s+(?:sms|payments?|insurance|medical|mobile)|only\s+[—-]\s*no\s+|won't\s+need)\b/i;
 
-const PRIORITY_RULE_REASON: Record<RequirementCategory, { priority: QuestionPriority; reason: string }> = {
+const PRIORITY_RULE_REASON: Record<
+  RequirementCategory,
+  { priority: QuestionPriority; reason: string }
+> = {
   budget: {
     priority: 'high',
     reason: 'Directly determines project feasibility, pricing, and commercial terms.',
@@ -159,7 +272,6 @@ function extractLinesFromRequirement(
     .map((line) => line.replace(/^\s*[-*•]\s+/, '').trim())
     .filter((line) => line.length >= 6);
 
-  // Only split when the quote genuinely contains multiple bullet/newline items.
   if (rawLines.length < 2) {
     return [
       {
@@ -220,8 +332,10 @@ function buildSection(
       originalStatus: 'unresolved',
       provenance: 'unresolved',
       originalProvenance: 'unresolved',
+      nonApplicable: false,
       unresolvedNote,
       evidenceRefs: [],
+      clarifications: [],
     };
   }
 
@@ -261,8 +375,10 @@ function buildSection(
     originalStatus: 'confirmed',
     provenance: 'source_confirmed',
     originalProvenance: 'source_confirmed',
+    nonApplicable: false,
     unresolvedNote,
     evidenceRefs,
+    clarifications: [],
   };
 }
 
@@ -276,25 +392,40 @@ function buildConflictQuestion(conflict: DetectedConflict): ClarificationQuestio
     other: 'Two statements in the request appear to conflict. Which requirement should take priority?',
   };
 
+  const category: RequirementCategory =
+    conflict.type === 'deadline'
+      ? 'deadline'
+      : conflict.type === 'budget'
+        ? 'budget'
+        : conflict.type === 'responsibility'
+          ? 'client_responsibilities'
+          : 'constraints_exclusions';
+
   return {
     id: `q-conflict-${conflict.id}`,
     priority: 'high',
-    category:
-      conflict.type === 'deadline'
-        ? 'deadline'
-        : conflict.type === 'budget'
-          ? 'budget'
-          : conflict.type === 'responsibility'
-            ? 'client_responsibilities'
-            : 'constraints_exclusions',
+    category,
+    linkedSectionKey:
+      conflict.type === 'scope'
+        ? 'exclusions'
+        : conflict.type === 'deadline'
+          ? 'timeline'
+          : conflict.type === 'budget'
+            ? 'budget'
+            : conflict.type === 'responsibility'
+              ? 'client_responsibilities'
+              : 'deliverables_features',
+    conflictId: conflict.id,
     question: questionByType[conflict.type],
     originalQuestion: questionByType[conflict.type],
     reason: `Resolves a ${conflict.severity}-severity ${conflict.type} contradiction found in the source text.`,
     evidence: { quote: conflict.quoteA, start: conflict.startA, end: conflict.endA },
     secondaryEvidence: { quote: conflict.quoteB, start: conflict.startB, end: conflict.endB },
     provenance: 'source_derived',
+    clarificationStatus: 'open',
     resolved: false,
     clientAnswer: '',
+    approvedStatement: '',
   };
 }
 
@@ -315,6 +446,8 @@ function buildUnclearQuestion(req: VerifiedRequirement): ClarificationQuestion {
     id: `q-unclear-${req.id}`,
     priority: rule.priority,
     category: req.category,
+    linkedSectionKey: mapCategoryToSectionKey(req.category, isExclusionRequirement(req)),
+    conflictId: null,
     question,
     originalQuestion: question,
     reason: rule.reason,
@@ -324,29 +457,172 @@ function buildUnclearQuestion(req: VerifiedRequirement): ClarificationQuestion {
         : null,
     secondaryEvidence: null,
     provenance: 'source_derived',
+    clarificationStatus: 'open',
     resolved: false,
     clientAnswer: '',
+    approvedStatement: '',
+  };
+}
+
+function recomputeSectionFromClarifications(section: BriefSection): BriefSection {
+  if (section.nonApplicable) {
+    return section;
+  }
+
+  if (section.clarifications.length === 0) {
+    return {
+      ...section,
+      value: section.originalValue,
+      status: section.originalStatus,
+      provenance: section.originalProvenance,
+    };
+  }
+
+  const lines: string[] = [];
+  if (section.originalStatus === 'confirmed' && section.originalValue !== TBC_LABEL) {
+    lines.push(section.originalValue);
+  }
+  for (const c of section.clarifications) {
+    lines.push(c.statement);
+  }
+
+  return {
+    ...section,
+    value: lines.length === 1 ? lines[0] : lines.map((line) => `• ${line}`).join('\n'),
+    status: 'confirmed',
+    provenance: 'client_clarified',
   };
 }
 
 /**
- * Deterministically builds the editable Brief, Deliverables Checklist,
- * separate Scope Exclusions, and prioritised Clarification Questions strictly
- * from Evidence-Gate-verified findings.
- *
- * Guarantees:
- * - Only `status === 'confirmed'` requirements populate brief commitments or checklist items.
- * - Unresolved / ambiguous / conflicting / missing details remain "To be confirmed".
- * - Explicit exclusions never enter the required deliverables checklist.
- * - Rejected candidates are never referenced as commitments.
+ * Explicitly approves a client clarification reply and updates its linked brief section
+ * WITHOUT modifying the immutable original source quotes (`evidenceRefs`).
  */
+export function applyClarificationApproval(
+  draft: WorkspaceDraft,
+  questionId: string,
+  approvedText?: string,
+  approvedAt: string = new Date().toISOString()
+): WorkspaceDraft {
+  const question = draft.questions.find((q) => q.id === questionId);
+  if (!question) return draft;
+
+  const statement = (approvedText ?? question.approvedStatement ?? question.clientAnswer).trim();
+  if (!statement) return draft;
+
+  const updatedQuestions = draft.questions.map((q) =>
+    q.id === questionId
+      ? {
+          ...q,
+          approvedStatement: statement,
+          clarificationStatus: 'approved' as const,
+          resolved: true,
+        }
+      : q
+  );
+
+  const updatedSections = draft.briefSections.map((section) => {
+    if (section.key !== question.linkedSectionKey) return section;
+    const filtered = section.clarifications.filter((c) => c.questionId !== questionId);
+    const nextClarifications: AppliedClarification[] = [
+      ...filtered,
+      {
+        questionId,
+        statement,
+        clientReply: question.clientAnswer.trim(),
+        approvedAt,
+      },
+    ];
+    return recomputeSectionFromClarifications({
+      ...section,
+      nonApplicable: false,
+      clarifications: nextClarifications,
+    });
+  });
+
+  return {
+    ...draft,
+    briefSections: updatedSections,
+    questions: updatedQuestions,
+  };
+}
+
+/**
+ * Reopens/reverts an approved clarification decision, removing its applied entry
+ * from the linked brief section and restoring prior source-verified or unresolved state.
+ */
+export function reopenClarification(
+  draft: WorkspaceDraft,
+  questionId: string
+): WorkspaceDraft {
+  const question = draft.questions.find((q) => q.id === questionId);
+  if (!question) return draft;
+
+  const nextStatus: ClarificationStatus = question.clientAnswer.trim()
+    ? assessClientAnswer(question.clientAnswer).isAmbiguous
+      ? 'needs_followup'
+      : 'answer_recorded'
+    : 'open';
+
+  const updatedQuestions = draft.questions.map((q) =>
+    q.id === questionId
+      ? {
+          ...q,
+          clarificationStatus: nextStatus,
+          resolved: false,
+        }
+      : q
+  );
+
+  const updatedSections = draft.briefSections.map((section) => {
+    if (section.key !== question.linkedSectionKey) return section;
+    const remaining = section.clarifications.filter((c) => c.questionId !== questionId);
+    return recomputeSectionFromClarifications({
+      ...section,
+      clarifications: remaining,
+    });
+  });
+
+  return {
+    ...draft,
+    briefSections: updatedSections,
+    questions: updatedQuestions,
+  };
+}
+
+/**
+ * Marks a genuinely non-applicable brief section (e.g., no exclusions needed)
+ * so it is excluded cleanly from the readiness denominator. Reversible anytime.
+ */
+export function toggleSectionNonApplicable(
+  draft: WorkspaceDraft,
+  sectionKey: BriefSectionKey
+): WorkspaceDraft {
+  return {
+    ...draft,
+    briefSections: draft.briefSections.map((section) => {
+      if (section.key !== sectionKey) return section;
+      if (!section.nonApplicable) {
+        return {
+          ...section,
+          nonApplicable: true,
+          provenance: 'not_applicable',
+        };
+      }
+      return recomputeSectionFromClarifications({
+        ...section,
+        nonApplicable: false,
+      });
+    }),
+  };
+}
+
 export function buildWorkspaceDraft(analysis: AnalyzeResponse): WorkspaceDraft {
   const reqs = analysis.requirements;
 
   const byCategory = (cat: RequirementCategory) =>
     reqs.filter((r) => r.category === cat);
 
-  // Separate explicit exclusions from general confirmed constraints
   const confirmedExclusions = reqs.filter(
     (r) => r.status === 'confirmed' && isExclusionRequirement(r)
   );
@@ -354,7 +630,6 @@ export function buildWorkspaceDraft(analysis: AnalyzeResponse): WorkspaceDraft {
     (r) => r.status !== 'confirmed' && isExclusionRequirement(r)
   );
 
-  // 1. Structured 8-section Brief (confirmed only; unresolved -> "To be confirmed")
   const briefSections: BriefSection[] = [
     buildSection(
       'objective',
@@ -414,7 +689,6 @@ export function buildWorkspaceDraft(analysis: AnalyzeResponse): WorkspaceDraft {
     ),
   ];
 
-  // 2. Deliverables checklist (confirmed actionable deliverables ONLY — never exclusions!)
   const checklist: ChecklistItem[] = [];
   const seenDeliverableTitles = new Set<string>();
 
@@ -422,7 +696,6 @@ export function buildWorkspaceDraft(analysis: AnalyzeResponse): WorkspaceDraft {
     if (req.status !== 'confirmed') continue;
     const lines = extractLinesFromRequirement(analysis.sourceText, req);
     for (const line of lines) {
-      // Hard safety guard: never place an excluded feature into the required checklist.
       if (EXCLUSION_PATTERN.test(line.text)) continue;
       const key = line.text.toLowerCase();
       if (seenDeliverableTitles.has(key)) continue;
@@ -439,7 +712,6 @@ export function buildWorkspaceDraft(analysis: AnalyzeResponse): WorkspaceDraft {
     }
   }
 
-  // Separate explicit exclusions list
   const excludedItems: ExcludedItem[] = [];
   const seenExclusions = new Set<string>();
 
@@ -459,7 +731,6 @@ export function buildWorkspaceDraft(analysis: AnalyzeResponse): WorkspaceDraft {
     }
   }
 
-  // 3. Prioritised Client Clarification Questions (deduplicated, transparent rules)
   const questions: ClarificationQuestion[] = [];
   const conflictSpans: EvidenceRef[] = [];
   const seenQuestionKeys = new Set<string>();
@@ -471,7 +742,6 @@ export function buildWorkspaceDraft(analysis: AnalyzeResponse): WorkspaceDraft {
     questions.push(q);
   };
 
-  // A. Conflicts first (High priority)
   for (const conflict of analysis.conflicts) {
     conflictSpans.push(
       { quote: conflict.quoteA, start: conflict.startA, end: conflict.endA },
@@ -480,7 +750,6 @@ export function buildWorkspaceDraft(analysis: AnalyzeResponse): WorkspaceDraft {
     pushQuestion(buildConflictQuestion(conflict));
   }
 
-  // B. Unclear items (skip if already covered directly by a conflict span)
   for (const req of reqs) {
     if (req.status !== 'unclear') continue;
     const reqSpan =
@@ -493,14 +762,12 @@ export function buildWorkspaceDraft(analysis: AnalyzeResponse): WorkspaceDraft {
     pushQuestion(buildUnclearQuestion(req));
   }
 
-  // C. Missing categories (one concise question per missing category)
   const coveredMissingCats = new Set<RequirementCategory>();
   for (const req of reqs) {
     if (req.status !== 'missing') continue;
     if (coveredMissingCats.has(req.category)) continue;
     coveredMissingCats.add(req.category);
 
-    // Avoid duplicating a question already raised for a conflict in the same category.
     const alreadyConflictAsked = analysis.conflicts.some(
       (c) =>
         (c.type === 'deadline' && req.category === 'deadline') ||
@@ -514,14 +781,18 @@ export function buildWorkspaceDraft(analysis: AnalyzeResponse): WorkspaceDraft {
       id: `q-missing-${req.category}`,
       priority: rule.priority,
       category: req.category,
+      linkedSectionKey: mapCategoryToSectionKey(req.category, req.category === 'constraints_exclusions'),
+      conflictId: null,
       question: text,
       originalQuestion: text,
       reason: rule.reason,
       evidence: null,
       secondaryEvidence: null,
       provenance: 'source_derived',
+      clarificationStatus: 'open',
       resolved: false,
       clientAnswer: '',
+      approvedStatement: '',
     });
   }
 

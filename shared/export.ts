@@ -4,24 +4,44 @@ import type {
   ExcludedItem,
   WorkspaceDraft,
 } from './briefBuilder.js';
+import { assessScopeReadiness } from './readiness.js';
 import type { AnalyzeResponse } from './schemas.js';
 
 function provenanceTag(provenance: string): string {
   if (provenance === 'user_edited') return ' [Manually edited]';
+  if (provenance === 'client_clarified') return ' [Updated via client clarification]';
+  if (provenance === 'not_applicable') return ' [Marked non-applicable]';
   if (provenance === 'user_added') return ' [Added manually — not from client request]';
   return '';
 }
 
 export function formatSingleQuestionText(question: ClarificationQuestion): string {
-  const lines = [`[${question.priority.toUpperCase()}] ${question.question}${provenanceTag(question.provenance)}`];
+  const statusTag =
+    question.clarificationStatus === 'approved'
+      ? ' · APPROVED'
+      : question.clarificationStatus === 'needs_followup'
+        ? ' · NEEDS FOLLOW-UP'
+        : question.resolved
+          ? ' · RESOLVED'
+          : '';
+  const lines = [
+    `[${question.priority.toUpperCase()}${statusTag}] ${question.question}${provenanceTag(question.provenance)}`,
+  ];
   if (question.evidence) {
-    lines.push(`Source [${question.evidence.start}–${question.evidence.end}]: "${question.evidence.quote}"`);
+    lines.push(
+      `Original source [${question.evidence.start}–${question.evidence.end}]: "${question.evidence.quote}"`
+    );
   }
   if (question.secondaryEvidence) {
-    lines.push(`Conflicting source [${question.secondaryEvidence.start}–${question.secondaryEvidence.end}]: "${question.secondaryEvidence.quote}"`);
+    lines.push(
+      `Conflicting source [${question.secondaryEvidence.start}–${question.secondaryEvidence.end}]: "${question.secondaryEvidence.quote}"`
+    );
   }
   if (question.clientAnswer.trim()) {
-    lines.push(`Client reply: ${question.clientAnswer.trim()}`);
+    lines.push(`Client reply (post-intake): ${question.clientAnswer.trim()}`);
+  }
+  if (question.clarificationStatus === 'approved' && question.approvedStatement.trim()) {
+    lines.push(`Approved clarification: ${question.approvedStatement.trim()}`);
   }
   return lines.join('\n');
 }
@@ -62,19 +82,29 @@ export function formatQuestionsText(questions: ClarificationQuestion[]): string 
   }
   return questions
     .map((q, idx) => {
-      const status = q.resolved ? ' · RESOLVED' : '';
+      const status =
+        q.clarificationStatus === 'approved'
+          ? ' · APPROVED'
+          : q.clarificationStatus === 'needs_followup'
+            ? ' · NEEDS FOLLOW-UP'
+            : q.resolved
+              ? ' · RESOLVED'
+              : '';
       const lines = [
         `${idx + 1}. [${q.priority.toUpperCase()}${status}] ${q.question}${provenanceTag(q.provenance)}`,
         `   Why it matters: ${q.reason}`,
       ];
       if (q.evidence) {
-        lines.push(`   Source [${q.evidence.start}–${q.evidence.end}]: "${q.evidence.quote}"`);
+        lines.push(`   Original source [${q.evidence.start}–${q.evidence.end}]: "${q.evidence.quote}"`);
       }
       if (q.secondaryEvidence) {
         lines.push(`   Conflicting source [${q.secondaryEvidence.start}–${q.secondaryEvidence.end}]: "${q.secondaryEvidence.quote}"`);
       }
       if (q.clientAnswer.trim()) {
-        lines.push(`   Client reply: ${q.clientAnswer.trim()}`);
+        lines.push(`   Client reply (post-intake): ${q.clientAnswer.trim()}`);
+      }
+      if (q.clarificationStatus === 'approved' && q.approvedStatement.trim()) {
+        lines.push(`   Approved clarification: ${q.approvedStatement.trim()}`);
       }
       return lines.join('\n');
     })
@@ -86,26 +116,45 @@ export function formatBriefMarkdown(
   draft: WorkspaceDraft
 ): string {
   const r = analysis.verificationReport;
+  const readiness = assessScopeReadiness(draft, analysis.conflicts);
   const lines: string[] = [
     '# BriefReady Project Brief',
     '',
-    `> **Engine:** ${analysis.engine} (${analysis.model}) | **Verified:** ${r.confirmedCount} confirmed · ${r.unclearCount} unclear · ${r.missingCount} missing · ${r.conflictCount} conflict(s) · ${r.rejectedCount} rejected`,
+    `> **Scope Readiness:** ${readiness.label} (${readiness.resolvedSections}/${readiness.applicableSections} applicable sections resolved · ${readiness.unresolvedConflicts} unresolved conflict(s) · ${readiness.openQuestions} open question(s))`,
+    `> **Engine:** ${analysis.engine} (${analysis.model}) | **Evidence Gate:** ${r.confirmedCount} confirmed · ${r.unclearCount} unclear · ${r.missingCount} missing · ${r.rejectedCount} rejected`,
+    '',
+    `*${readiness.disclaimer}*`,
     '',
     '## Brief Summary',
     '',
   ];
 
   for (const section of draft.briefSections) {
-    const statusLabel = section.status === 'confirmed' ? 'Confirmed' : 'Unresolved';
+    const statusLabel = section.nonApplicable
+      ? 'Not applicable'
+      : section.status === 'confirmed'
+        ? 'Confirmed'
+        : 'Unresolved';
     lines.push(`### ${section.label} *(${statusLabel})*${provenanceTag(section.provenance)}`);
     lines.push('');
-    lines.push(section.value);
-    if (section.evidenceRefs.length > 0) {
+    lines.push(section.nonApplicable ? '*Marked non-applicable for this request.*' : section.value);
+    if (section.evidenceRefs.length > 0 && !section.nonApplicable) {
       lines.push('');
       for (const ref of section.evidenceRefs) {
-        lines.push(`> Source [${ref.start}–${ref.end}]: "${ref.quote}"`);
+        lines.push(`> Original source [${ref.start}–${ref.end}]: "${ref.quote}"`);
       }
-    } else if (section.unresolvedNote && section.provenance !== 'user_edited') {
+    }
+    if (section.clarifications.length > 0 && !section.nonApplicable) {
+      lines.push('');
+      for (const c of section.clarifications) {
+        lines.push(`> Client clarification (post-intake, not original quote): "${c.statement}"`);
+      }
+    } else if (
+      !section.nonApplicable &&
+      section.evidenceRefs.length === 0 &&
+      section.unresolvedNote &&
+      section.provenance !== 'user_edited'
+    ) {
       lines.push('');
       lines.push(`*${section.unresolvedNote}*`);
     }
@@ -136,20 +185,7 @@ export function formatBriefMarkdown(
   if (draft.questions.length > 0) {
     lines.push('## Client Clarification Questions');
     lines.push('');
-    draft.questions.forEach((q, idx) => {
-      const resolved = q.resolved ? ' · RESOLVED' : '';
-      lines.push(`${idx + 1}. **[${q.priority.toUpperCase()}${resolved}]** ${q.question}${provenanceTag(q.provenance)}`);
-      lines.push(`   - Priority rationale: ${q.reason}`);
-      if (q.evidence) {
-        lines.push(`   - Source [${q.evidence.start}–${q.evidence.end}]: "${q.evidence.quote}"`);
-      }
-      if (q.secondaryEvidence) {
-        lines.push(`   - Conflicting source [${q.secondaryEvidence.start}–${q.secondaryEvidence.end}]: "${q.secondaryEvidence.quote}"`);
-      }
-      if (q.clientAnswer.trim()) {
-        lines.push(`   - Client reply: ${q.clientAnswer.trim()}`);
-      }
-    });
+    lines.push(formatQuestionsText(draft.questions));
     lines.push('');
   }
 
@@ -165,23 +201,32 @@ export function formatBriefPlainText(
   draft: WorkspaceDraft
 ): string {
   const r = analysis.verificationReport;
+  const readiness = assessScopeReadiness(draft, analysis.conflicts);
   const lines: string[] = [
     'BRIEFREADY PROJECT BRIEF',
     '========================',
+    `Scope Readiness: ${readiness.label} (${readiness.resolvedSections}/${readiness.applicableSections} applicable sections resolved, ${readiness.unresolvedConflicts} unresolved conflict(s))`,
     `Engine: ${analysis.engine} (${analysis.model})`,
-    `Gate summary: ${r.confirmedCount} confirmed, ${r.unclearCount} unclear, ${r.missingCount} missing, ${r.conflictCount} conflict(s), ${r.rejectedCount} rejected`,
+    `Gate summary: ${r.confirmedCount} confirmed, ${r.unclearCount} unclear, ${r.missingCount} missing, ${r.rejectedCount} rejected`,
+    `Note: ${readiness.disclaimer}`,
     '',
   ];
 
   for (const section of draft.briefSections) {
-    const statusLabel = section.status === 'confirmed' ? 'CONFIRMED' : 'UNRESOLVED';
+    const statusLabel = section.nonApplicable
+      ? 'NOT APPLICABLE'
+      : section.status === 'confirmed'
+        ? 'CONFIRMED'
+        : 'UNRESOLVED';
     lines.push(`${section.label.toUpperCase()} [${statusLabel}]${provenanceTag(section.provenance)}`);
-    lines.push(section.value);
-    for (const ref of section.evidenceRefs) {
-      lines.push(`  Source [${ref.start}-${ref.end}]: "${ref.quote}"`);
-    }
-    if (section.evidenceRefs.length === 0 && section.unresolvedNote && section.provenance !== 'user_edited') {
-      lines.push(`  Note: ${section.unresolvedNote}`);
+    lines.push(section.nonApplicable ? 'Marked non-applicable for this request.' : section.value);
+    if (!section.nonApplicable) {
+      for (const ref of section.evidenceRefs) {
+        lines.push(`  Original source [${ref.start}-${ref.end}]: "${ref.quote}"`);
+      }
+      for (const c of section.clarifications) {
+        lines.push(`  Client clarification (post-intake): "${c.statement}"`);
+      }
     }
     lines.push('');
   }
