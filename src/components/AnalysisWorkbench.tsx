@@ -409,7 +409,7 @@ export function AnalysisWorkbench({ result, onNewRequest }: AnalysisWorkbenchPro
               <span className="font-medium text-rose-ink">{report.missingCount} missing</span>
               {report.conflictCount > 0 ? (
                 <span className="font-semibold text-rose-ink">
-                  {report.conflictCount} conflict{report.conflictCount === 1 ? '' : 's'}
+                  {report.conflictCount} detected · {readiness.unresolvedConflicts} unresolved
                 </span>
               ) : null}
             </div>

@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { Check, Copy, LocateFixed, PencilLine, RotateCcw } from 'lucide-react';
-import type { BriefSection, BriefSectionKey } from '@shared/briefBuilder';
+import {
+  canMarkSectionNonApplicable,
+  type BriefSection,
+  type BriefSectionKey,
+} from '@shared/briefBuilder';
 import type { SourceHighlight } from './SourceViewer';
 
 interface BriefTabProps {
@@ -109,16 +113,18 @@ export function BriefTab({
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onToggleNonApplicable(section.key);
-                      setEditingKey(null);
-                    }}
-                    className="rounded px-2 py-1 text-[11px] font-medium text-slate-ink hover:bg-ivory-muted hover:text-navy cursor-pointer"
-                  >
-                    {isNA ? 'Restore' : 'Mark N/A'}
-                  </button>
+                  {canMarkSectionNonApplicable(section.key) ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onToggleNonApplicable(section.key);
+                        setEditingKey(null);
+                      }}
+                      className="rounded px-2 py-1 text-[11px] font-medium text-slate-ink hover:bg-ivory-muted hover:text-navy cursor-pointer"
+                    >
+                      {isNA ? 'Restore' : 'Mark N/A'}
+                    </button>
+                  ) : null}
 
                   {!isNA && isEdited ? (
                     <button

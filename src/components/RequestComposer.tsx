@@ -131,6 +131,20 @@ export function RequestComposer({
             {validation.message}
           </p>
 
+          {isSubmitting ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mt-3 flex items-center gap-2.5 rounded border border-teal/35 bg-teal-tint/65 px-3.5 py-2.5 text-[12.5px] font-medium text-teal-deep"
+            >
+              <span
+                className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-teal border-t-transparent"
+                aria-hidden="true"
+              />
+              <span>Extracting structured requirements and verifying quotes in the Evidence Gate…</span>
+            </div>
+          ) : null}
+
           {apiError ? (
             <div
               role="alert"
