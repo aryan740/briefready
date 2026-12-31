@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { Check, Copy, Lock, RotateCcw } from 'lucide-react';
+import { AlertCircle, ArrowRight, Check, Copy, Lock, RotateCcw } from 'lucide-react';
+import type { ApiClientError } from '../lib/api';
 import {
   copyToClipboard,
   MAX_REQUEST_CHARS,
@@ -10,8 +11,11 @@ interface RequestComposerProps {
   value: string;
   activeSampleTitle: string | null;
   isModifiedFromSample: boolean;
+  isSubmitting: boolean;
+  apiError: ApiClientError | null;
   onChange: (nextValue: string) => void;
   onClear: () => void;
+  onAnalyze: () => void;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
 }
 
@@ -19,8 +23,11 @@ export function RequestComposer({
   value,
   activeSampleTitle,
   isModifiedFromSample,
+  isSubmitting,
+  apiError,
   onChange,
   onClear,
+  onAnalyze,
   textareaRef,
 }: RequestComposerProps) {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -98,12 +105,13 @@ export function RequestComposer({
             id="project-request-input"
             value={value}
             onChange={(event) => onChange(event.target.value)}
-            rows={13}
+            disabled={isSubmitting}
+            rows={12}
             spellCheck="true"
-            placeholder="Paste an email, Slack message, or inquiry note from a client here. Include whatever you received — incomplete, hedged, or contradictory wording is fine."
+            placeholder="Paste an email, Slack message, or inquiry note from a client here. Short requests like “Need a website ASAP” are welcome."
             aria-invalid={isInvalid}
             aria-describedby="composer-validation composer-privacy"
-            className="w-full min-h-[300px] resize-y rounded border border-transparent bg-transparent px-2 py-1.5 font-serif text-[16px] leading-[1.72] text-navy placeholder:text-slate-ink/55 focus:border-teal/40 focus:bg-ivory/25 focus:outline-none sm:text-[17px]"
+            className="w-full min-h-[280px] resize-y rounded border border-transparent bg-transparent px-2 py-1.5 font-serif text-[16px] leading-[1.72] text-navy placeholder:text-slate-ink/55 focus:border-teal/40 focus:bg-ivory/25 focus:outline-none disabled:opacity-70 sm:text-[17px]"
           />
 
           <p
@@ -122,23 +130,49 @@ export function RequestComposer({
           >
             {validation.message}
           </p>
+
+          {apiError ? (
+            <div
+              role="alert"
+              className="mt-3 flex items-start gap-2.5 rounded border border-[#9B2219]/35 bg-[#FCECEB] px-3.5 py-2.5 text-[12.5px] text-navy"
+            >
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0 text-rose-ink"
+                aria-hidden="true"
+              />
+              <div>
+                <p className="font-semibold text-rose-ink">
+                  {apiError.code === 'missing_key'
+                    ? 'Gemini API key not configured'
+                    : apiError.code === 'network_error'
+                      ? 'Backend API unreachable'
+                      : apiError.code === 'timeout'
+                        ? 'AI request timed out'
+                        : 'Analysis unavailable'}
+                </p>
+                <p className="mt-0.5 text-slate-ink">{apiError.message}</p>
+              </div>
+            </div>
+          ) : null}
         </div>
 
-        {/* Honest utility footer — every enabled button performs a real action */}
+        {/* Footer actions & transparent third-party AI privacy disclosure */}
         <div className="flex flex-col gap-3 rounded-b-lg border-t border-rule bg-ivory/60 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
           <p
             id="composer-privacy"
-            className="flex items-start gap-2 text-[12px] leading-snug text-slate-ink sm:items-center"
+            className="flex items-start gap-2 text-[11.5px] leading-snug text-slate-ink"
           >
-            <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal sm:mt-0" aria-hidden="true" />
-            <span>Stays in this browser tab only. Nothing is uploaded or stored.</span>
+            <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
+            <span>
+              When you analyse, text is sent through our server to Google&rsquo;s Gemini API for extraction. BriefReady does not store or log raw client requests.
+            </span>
           </p>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleClear}
-              disabled={!hasContent}
+              disabled={!hasContent || isSubmitting}
               className="inline-flex items-center gap-1.5 rounded border border-rule-strong bg-paper px-3 py-1.5 text-xs font-medium text-navy transition-colors hover:border-navy hover:bg-ivory-muted disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -148,12 +182,12 @@ export function RequestComposer({
             <button
               type="button"
               onClick={handleCopy}
-              disabled={!hasContent}
-              className="inline-flex items-center gap-1.5 rounded bg-navy px-3.5 py-1.5 text-xs font-semibold text-lime transition-colors hover:bg-navy-ink disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+              disabled={!hasContent || isSubmitting}
+              className="inline-flex items-center gap-1.5 rounded border border-rule-strong bg-paper px-3 py-1.5 text-xs font-medium text-navy transition-colors hover:border-navy hover:bg-ivory-muted disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
             >
               {copyState === 'copied' ? (
                 <>
-                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Check className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
                   <span>Copied</span>
                 </>
               ) : copyState === 'failed' ? (
@@ -168,17 +202,28 @@ export function RequestComposer({
                 </>
               )}
             </button>
+
+            <button
+              type="button"
+              onClick={onAnalyze}
+              disabled={!validation.isValid || isSubmitting}
+              className="inline-flex items-center gap-1.5 rounded bg-navy px-3.5 py-1.5 text-xs font-semibold text-lime transition-colors hover:bg-navy-ink disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+            >
+              <span>{isSubmitting ? 'Analysing…' : 'Analyse request'}</span>
+              {!isSubmitting ? (
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : null}
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Honest roadmap note instead of a fake or dead submit button */}
-      <p className="mt-3.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-1 text-[12.5px] leading-relaxed text-slate-ink">
-        <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-navy">
-          Phase 2 next
+      <p className="mt-3.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-1 text-[12px] leading-relaxed text-slate-ink">
+        <span className="font-mono text-[10.5px] font-medium uppercase tracking-wider text-navy">
+          Phase 2
         </span>
         <span>
-          Backend API, structured extraction, and independent quote verification connect to this input in the next phase — no simulated analysis runs here.
+          Calls the Express backend and Google Gemini API directly. No simulated fallback runs when the API is unavailable. Full Evidence Gate and editing arrive in Phase 3.
         </span>
       </p>
     </section>

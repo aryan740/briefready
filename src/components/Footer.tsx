@@ -6,7 +6,7 @@ export function Footer() {
           <span className="font-semibold text-navy">BriefReady</span> — Team ScopeSignal · CodeAtScale Hackathon
         </p>
         <p>
-          Phase 1 intake foundation · Developed with AI coding-assistant support under team review.
+          Phase 2 backend integration · Developed with AI coding-assistant support under team review.
         </p>
       </div>
     </footer>
