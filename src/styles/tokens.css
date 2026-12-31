@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+@theme {
+  /* Core brand palette */
+  --color-navy: #101C2C;
+  --color-navy-ink: #1D2C40;
+  --color-ivory: #F7F5EE;
+  --color-ivory-muted: #EFECE2;
+  --color-paper: #FFFFFF;
+  --color-lime: #C4F55D;
+  --color-teal: #087E75;
+  --color-teal-deep: #06615A;
+  --color-teal-tint: #E7F3F1;
+
+  /* Supporting editorial neutrals & accessible semantic ink */
+  --color-slate-ink: #475569;
+  --color-rule: #DBD5C6;
+  --color-rule-strong: #C2BAA6;
+  --color-amber-ink: #8A4B06;
+  --color-rose-ink: #9B2219;
+
+  /* Typography */
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-serif: "Newsreader", ui-serif, Georgia, Cambria, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-ivory);
+    color: var(--color-navy);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-ivory);
+    color: var(--color-navy);
+  }
+
+  ::selection {
+    background-color: rgba(196, 245, 93, 0.55);
+    color: var(--color-navy);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-teal);
+    outline-offset: 3px;
+  }
+}
+
+/* Keyboard-only skip navigation link */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 50;
+  background-color: var(--color-navy);
+  color: var(--color-lime);
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  left: 1rem;
+  top: 1rem;
+  border-radius: 0.375rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
