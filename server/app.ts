@@ -8,7 +8,7 @@ import {
   type AnalyzeResponse,
   type HealthResponse,
 } from '../shared/schemas.js';
-import { validateCandidateQuotes } from '../shared/quoteValidation.js';
+import { runEvidenceGate } from '../shared/evidenceGate.js';
 import { config, isGeminiConfigured } from './config.js';
 import {
   analyzeWithGemini,
@@ -76,7 +76,7 @@ export function createApp(options: CreateAppOptions = {}) {
       status: 'ok',
       service: 'briefready-api',
       team: 'Team ScopeSignal',
-      phase: 2,
+      phase: 3,
       aiConfigured,
       model: aiConfigured ? config.geminiModel : null,
       timestamp: new Date().toISOString(),
@@ -105,20 +105,19 @@ export function createApp(options: CreateAppOptions = {}) {
 
     try {
       const modelResult = await analyzer(requestText);
-      const quoteCheck = validateCandidateQuotes(
-        requestText,
-        modelResult.candidate
-      );
+      const gateResult = runEvidenceGate(requestText, modelResult.candidate);
 
       const responseBody: AnalyzeResponse = {
         analysisId: crypto.randomUUID(),
         engine: modelResult.engine,
         model: modelResult.model,
         analyzedAt: new Date().toISOString(),
+        sourceText: requestText,
         projectSummary: modelResult.candidate.projectSummary.trim(),
-        requirements: quoteCheck.requirements,
-        rejectedRequirements: quoteCheck.rejectedRequirements,
-        quoteValidation: quoteCheck.quoteValidation,
+        requirements: gateResult.requirements,
+        conflicts: gateResult.conflicts,
+        rejectedRequirements: gateResult.rejectedRequirements,
+        verificationReport: gateResult.verificationReport,
       };
 
       // Operational metadata only — raw client requests are never logged or stored.
@@ -127,8 +126,10 @@ export function createApp(options: CreateAppOptions = {}) {
           event: 'analyze_complete',
           engine: responseBody.engine,
           chars: requestText.length,
-          accepted: quoteCheck.quoteValidation.acceptedCount,
-          rejected: quoteCheck.quoteValidation.rejectedCount,
+          accepted: gateResult.verificationReport.acceptedCount,
+          rejected: gateResult.verificationReport.rejectedCount,
+          downgraded: gateResult.verificationReport.downgradedCount,
+          conflicts: gateResult.conflicts.length,
           durationMs: Date.now() - startedAt,
         })
       );
