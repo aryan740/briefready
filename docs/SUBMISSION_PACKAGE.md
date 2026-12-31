@@ -26,7 +26,7 @@
 
 - **Security audit**: `npm audit` and `npm audit --omit=dev` both report **0 vulnerabilities** (`zod@4.6.7`, `vitest@5.1.2`); `GEMINI_API_KEY` absent from Git history, tracked files, and frontend bundles.
 - **Static checks**: `eslint .` (0 errors, 0 warnings), `tsc` client & server (0 errors).
-- **Vitest (`npm test`, `vitest@5.1.2`)**: **74 / 74 passed** across 6 test files (40 synthetic deterministic fixtures + Evidence Gate + `"Make it modern"` recovery & dedupe + missing-domain question generation + readiness + brief/export + 8 **mock-model** API tests).
+- **Vitest (`npm test`, `vitest@5.1.2`)**: **75 / 75 passed** across 6 test files (40 synthetic deterministic fixtures + Evidence Gate + `"Make it modern"` recovery, downgrade & dedupe + missing-domain question generation + readiness + brief/export + 8 **mock-model** API tests).
 - **Playwright E2E (`e2e/briefready.spec.ts`)**: **4 / 4 passed** across desktop (`1440×900`) and mobile (`390×844`) using deterministic API fixtures.
 - **Live Gemini 6-fixture snapshot (`gemini-3.5-flash-lite`)**: 6 / 6 `200 OK`, 49 accepted findings, 26 / 26 non-missing quote coverage (100%), 0 offset errors, 0 missing items with fabricated quotes, 0 false-positive conflicts, 2 / 2 expected conflicts.
 - **Live repeatability (`Harbor Roasters` × 3 runs)**: identical counts across all 3 runs (`accepted=10`, `confirmed=4`, `unclear=5`, `missing=1`, `downgraded=1`, `conflicts=2`).

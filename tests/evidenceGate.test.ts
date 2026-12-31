@@ -279,4 +279,30 @@ Timing: ideally live by the end of next month, though we're flexible about movin
     );
     expect(matching).toHaveLength(1);
   });
+
+  it('downgrades a confirmed candidate quoting "Make it modern." to Unclear with ambiguity flag', () => {
+    const text = 'Need a website. Make it modern.';
+    const candidate: CandidateAnalysis = {
+      projectSummary: 'Website build.',
+      requirements: [
+        {
+          category: 'deliverables_features',
+          status: 'confirmed',
+          title: 'Modern design',
+          statement: 'The deliverable is a modern website.',
+          sourceQuote: 'Make it modern.',
+          rationale: 'Style requirement.',
+        },
+      ],
+    };
+
+    const result = runEvidenceGate(text, candidate);
+    expect(result.requirements).toHaveLength(1);
+    const item = result.requirements[0];
+    expect(item.status).toBe('unclear');
+    expect(item.originalStatus).toBe('confirmed');
+    expect(text.slice(item.quoteStart!, item.quoteEnd!)).toBe('Make it modern.');
+    expect(item.flags.some((f) => f.type === 'ambiguity')).toBe(true);
+    expect(item.flags.some((f) => f.type === 'downgraded')).toBe(true);
+  });
 });

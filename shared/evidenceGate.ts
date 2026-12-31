@@ -49,6 +49,11 @@ const AMBIGUITY_PATTERNS: AmbiguityRule[] = [
   { term: 'undecided / not sure / TBD', pattern: /\b(?:undecided|not\s+sure|uncertain|tbd|tbc|to\s+be\s+decided)\b/i, downgradeCategories: 'all' },
   { term: 'conditional phrasing', pattern: /\b(?:if\s+time\s+allows|if\s+it\s+isn't\s+too\s+heavy|if\s+possible|worth\s+exploring|let\s+us\s+know\s+if)\b/i, downgradeCategories: 'all' },
   { term: 'explore / down the road', pattern: /\b(?:explore|down\s+the\s+road|someday|later\s+this\s+year)\b/i, downgradeCategories: 'all' },
+  {
+    term: 'subjective aesthetic phrasing',
+    pattern: /\bmake\s+(?:it|this|the\s+(?:site|website|app|page|store|portal|design))\s+(?:look\s+)?(?:more\s+)?(?:modern|sleek|minimalist|fresh|clean|professional|better|pop)\b/i,
+    downgradeCategories: 'all',
+  },
   { term: 'temporary / optional qualifier', pattern: /\b(?:for\s+now|optional)\b/i, downgradeCategories: 'none' },
 ];
 

@@ -125,12 +125,12 @@ npm start            # Run compiled server (supports SERVE_STATIC=true)
 - `npm audit` & `npm audit --omit=dev`: **0 vulnerabilities** (see [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md))
 - `npm run lint`: **0 errors, 0 warnings**
 - `npm run typecheck`: **0 errors** (client + server)
-- `NODE_ENV=production npm run build`: **Passed** (`vendor-react` 12.35 kB, `vendor-zod` 89.45 kB / 25.55 kB gzip, `AnalysisWorkbench` 86.77 kB / 20.81 kB gzip, `index` 239.25 kB / 75.54 kB gzip; server compiled to `dist-server/`)
+- `NODE_ENV=production npm run build`: **Passed** (`vendor-react` 12.35 kB, `vendor-zod` 89.45 kB / 25.55 kB gzip, `AnalysisWorkbench` 87.53 kB / 20.95 kB gzip, `index` 239.27 kB / 75.55 kB gzip; server compiled to `dist-server/`)
 
 ### 2. Deterministic & Mock-Model Tests (`npm test` — Vitest `5.1.2`)
-- **74 / 74 passed** (6 test files):
+- **75 / 75 passed** (6 test files):
   - `tests/evaluation.test.ts` (**41 / 41**): 40 synthetic project-request cases — **deterministic layer only**.
-  - `tests/evidenceGate.test.ts` (**12 / 12**): quote/offset, negation, ambiguity, conflict, false-positive guards, injection signals, plus `"Make it modern"` recovery and deduplication regressions.
+  - `tests/evidenceGate.test.ts` (**13 / 13**): quote/offset, negation, ambiguity, conflict, false-positive guards, injection signals, plus `"Make it modern"` recovery, confirmed-downgrade, and deduplication regressions.
   - `tests/api.test.ts` (**8 / 8**): HTTP validation, error codes, prompt boundary, and unsupported-quote rejection — **injected mock model responses, NOT live Gemini**.
   - `tests/readiness.test.ts` (**6 / 6**), `tests/briefBuilder.test.ts` (**5 / 5** — including confirmed-only header summary and missing `developer_responsibilities` question generation), `tests/export.test.ts` (**2 / 2**).
 
