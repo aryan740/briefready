@@ -37,7 +37,7 @@ function makeDeterministicPayload(sourceText: string) {
     model: 'e2e-deterministic-fixture',
     analyzedAt: '2026-12-31T06:45:00.000Z',
     sourceText,
-    projectSummary: 'Dental appointment request portal excluding payments and SMS.',
+    projectSummary: 'Unverified model context: dental portal with hypothetical mobile app.',
     requirements: [
       {
         id: 'req-1',
@@ -209,10 +209,16 @@ test.describe('BriefReady E2E workflow (deterministic API fixtures)', () => {
     await expect(page.getByRole('alert')).toContainText(/Simulated transient upstream outage/i);
     await page.getByRole('button', { name: /Retry analysis/i }).click();
 
-    // Workbench rendered with Readiness strip & source panel
+    // Workbench rendered with Readiness strip & verified summary (never unverified AI prose)
     await expect(
       page.getByRole('heading', { name: /Evidence-backed project brief/i })
     ).toBeVisible();
+    await expect(page.getByTestId('verified-summary')).toContainText(
+      /Confirmed scope: Appointment portal; Core portal features/i
+    );
+    await expect(page.getByTestId('verified-summary')).not.toContainText(
+      /hypothetical mobile app/i
+    );
     await expect(page.getByText(/1 detected · 1 unresolved/i)).toBeVisible();
     await expect(page.getByRole('button', { name: /How assessed/i })).toBeVisible();
 
@@ -281,9 +287,12 @@ test.describe('BriefReady E2E workflow (deterministic API fixtures)', () => {
     await page.getByRole('button', { name: /Highlight both quotes/i }).click();
     await expect(page.getByText(/timezone conflict/i).first()).toBeVisible();
 
-    // Verification report tab shows rejected candidate
+    // Verification report tab shows rejected candidate & clearly labelled unverified AI context
     await page.getByRole('tab', { name: /Report/i }).click();
     await expect(page.getByText('Unsupported 24/7 support')).toBeVisible();
+    await expect(
+      page.getByText(/Unverified AI-generated context \(not quote-verified\)/i)
+    ).toBeVisible();
     await expect(page.locator('#verification-ledger-heading')).toBeVisible();
     await expect(
       page.locator('section[aria-label="Brief workspace"]').getByText(/does not guarantee semantic accuracy/i)

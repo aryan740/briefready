@@ -10,6 +10,7 @@ interface VerificationReportPanelProps {
   rejectedRequirements: RejectedRequirement[];
   engine: 'gemini' | 'mock';
   model: string;
+  unverifiedAiSummary?: string;
 }
 
 export function VerificationReportPanel({
@@ -17,6 +18,7 @@ export function VerificationReportPanel({
   rejectedRequirements,
   engine,
   model,
+  unverifiedAiSummary,
 }: VerificationReportPanelProps) {
   const rows = [
     { label: 'Candidate requirements inspected', value: report.totalCandidates },
@@ -145,6 +147,22 @@ export function VerificationReportPanel({
           </ul>
         )}
       </section>
+
+      {/* Unverified raw model summary — kept strictly isolated for audit transparency */}
+      {unverifiedAiSummary && unverifiedAiSummary.trim().length > 0 ? (
+        <details className="rounded-lg border border-dashed border-rule-strong bg-ivory/70 px-5 py-3 text-[12.5px] text-slate-ink">
+          <summary className="cursor-pointer font-medium text-navy">
+            Unverified AI-generated context (not quote-verified)
+          </summary>
+          <p className="mt-2 leading-relaxed">
+            This raw one-line summary came directly from the model and did{' '}
+            <strong>not</strong> pass through the Evidence Gate. Treat it only as unverified context, never as confirmed fact.
+          </p>
+          <p className="mt-1.5 border-l-2 border-rule-strong pl-3 font-serif italic text-navy">
+            &ldquo;{unverifiedAiSummary.trim()}&rdquo;
+          </p>
+        </details>
+      ) : null}
     </div>
   );
 }

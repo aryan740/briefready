@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildWorkspaceDraft } from '../shared/briefBuilder.js';
+import { buildVerifiedSummary, buildWorkspaceDraft } from '../shared/briefBuilder.js';
 import { runEvidenceGate } from '../shared/evidenceGate.js';
 import { TBC_LABEL, type AnalyzeResponse, type CandidateAnalysis } from '../shared/schemas.js';
 
@@ -272,5 +272,64 @@ Timing: ideally live by the end of next month, though we're flexible about movin
     expect(draft.briefSections.find((s) => s.key === 'objective')!.value).toBe(TBC_LABEL);
     expect(draft.checklist).toHaveLength(1);
     expect(draft.questions.some((q) => q.priority === 'high')).toBe(true);
+  });
+
+  it('derives header summary exclusively from verified confirmed findings', () => {
+    const sourceText = 'Need a booking portal. Budget maybe $10,000?';
+    const analysis = makeAnalysis(sourceText, {
+      projectSummary: 'UNVERIFIED CLAIM: Guaranteed $50,000 enterprise deal.',
+      requirements: [
+        {
+          category: 'objective',
+          status: 'confirmed',
+          title: 'Booking portal',
+          statement: 'Build a booking portal.',
+          sourceQuote: 'Need a booking portal.',
+          rationale: 'Direct.',
+        },
+        {
+          category: 'budget',
+          status: 'unclear',
+          title: 'Tentative budget',
+          statement: 'Budget maybe $10,000.',
+          sourceQuote: 'Budget maybe $10,000?',
+          rationale: 'Hedged.',
+        },
+        {
+          category: 'deadline',
+          status: 'missing',
+          title: 'Deadline',
+          statement: 'Not specified.',
+          sourceQuote: null,
+          rationale: 'Missing.',
+        },
+      ],
+    });
+
+    const summary = buildVerifiedSummary(analysis.requirements);
+    expect(summary).toBe('Confirmed scope: Booking portal.');
+    expect(summary).not.toContain('UNVERIFIED CLAIM');
+    expect(summary).not.toContain('Tentative budget');
+    expect(summary).not.toContain('50,000');
+
+    const zeroConfirmed = makeAnalysis('Need help soon', {
+      projectSummary: 'Unverified model prose that must never appear.',
+      requirements: [
+        {
+          category: 'deadline',
+          status: 'unclear',
+          title: 'Soon',
+          statement: 'No date.',
+          sourceQuote: 'soon',
+          rationale: 'Ambiguous.',
+        },
+      ],
+    });
+    expect(buildVerifiedSummary(zeroConfirmed.requirements)).toContain(
+      'No confirmed requirements verified yet'
+    );
+    expect(buildVerifiedSummary(zeroConfirmed.requirements)).not.toContain(
+      'Unverified model prose'
+    );
   });
 });

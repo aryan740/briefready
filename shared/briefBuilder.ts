@@ -630,6 +630,39 @@ export function toggleSectionNonApplicable(
   };
 }
 
+/**
+ * Builds a header summary strictly from Evidence-Gate-verified `confirmed` findings.
+ * Never includes unverified AI prose, unclear/hedged items, missing gaps, or rejected claims.
+ */
+export function buildVerifiedSummary(requirements: VerifiedRequirement[]): string {
+  const priorityOrder: Record<RequirementCategory, number> = {
+    objective: 0,
+    deliverables_features: 1,
+    constraints_exclusions: 2,
+    budget: 3,
+    deadline: 4,
+    client_responsibilities: 5,
+    developer_responsibilities: 6,
+    acceptance_criteria: 7,
+  };
+
+  const confirmed = requirements
+    .filter((req) => req.status === 'confirmed' && req.title.trim().length > 0)
+    .sort((a, b) => priorityOrder[a.category] - priorityOrder[b.category]);
+
+  if (confirmed.length === 0) {
+    return 'No confirmed requirements verified yet — review the Findings and Questions tabs before committing to scope.';
+  }
+
+  const clean = (text: string) => text.trim().replace(/\.$/, '');
+  const shown = confirmed.slice(0, 2).map((req) => clean(req.title));
+  const extra = confirmed.length - shown.length;
+
+  return extra > 0
+    ? `Confirmed scope: ${shown.join('; ')} (+${extra} more verified finding${extra === 1 ? '' : 's'}).`
+    : `Confirmed scope: ${shown.join('; ')}.`;
+}
+
 export function buildWorkspaceDraft(analysis: AnalyzeResponse): WorkspaceDraft {
   const reqs = analysis.requirements;
 

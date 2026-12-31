@@ -16,6 +16,7 @@ import {
 import {
   applyClarificationApproval,
   assessClientAnswer,
+  buildVerifiedSummary,
   buildWorkspaceDraft,
   reopenClarification,
   toggleSectionNonApplicable,
@@ -125,6 +126,10 @@ export function AnalysisWorkbench({ result, onNewRequest }: AnalysisWorkbenchPro
   const readiness = useMemo(
     () => assessScopeReadiness(draft, result.conflicts),
     [draft, result.conflicts]
+  );
+  const verifiedSummary = useMemo(
+    () => buildVerifiedSummary(result.requirements),
+    [result.requirements]
   );
 
   const triggerCopy = async (key: string, text: string) => {
@@ -400,8 +405,11 @@ export function AnalysisWorkbench({ result, onNewRequest }: AnalysisWorkbenchPro
             <h1 className="mt-2 font-serif text-[28px] font-medium leading-[1.16] tracking-[-0.015em] text-navy sm:text-[32px]">
               Evidence-backed project brief
             </h1>
-            <p className="mt-1.5 max-w-[68ch] text-[14px] leading-relaxed text-slate-ink">
-              {result.projectSummary}
+            <p
+              data-testid="verified-summary"
+              className="mt-1.5 max-w-[68ch] text-[14px] leading-relaxed text-slate-ink"
+            >
+              {verifiedSummary}
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-slate-ink">
               <span className="font-medium text-teal-deep">{report.confirmedCount} confirmed</span>
@@ -869,6 +877,7 @@ export function AnalysisWorkbench({ result, onNewRequest }: AnalysisWorkbenchPro
                   rejectedRequirements={result.rejectedRequirements}
                   engine={result.engine}
                   model={result.model}
+                  unverifiedAiSummary={result.projectSummary}
                 />
               )}
             </div>
