@@ -47,7 +47,7 @@ export const REQUIREMENT_CATEGORY_LABELS: Record<RequirementCategory, string> = 
 
 export const AnalyzeRequestSchema = z.object({
   requestText: z
-    .string({ required_error: 'requestText is required.' })
+    .string({ error: 'requestText is required.' })
     .transform((value) => value.trim())
     .refine((value) => value.length > 0, {
       message: 'Please enter a project request before analysing.',

@@ -47,7 +47,9 @@ export async function submitProjectRequest(requestText: string): Promise<Analyze
     });
   } catch {
     throw new ApiClientError(
-      'Unable to reach the BriefReady backend API. Start the server (npm run dev:server) and try again.',
+      import.meta.env.DEV
+        ? 'Unable to reach the BriefReady API. Start the backend server (npm run dev:server) and try again.'
+        : 'Unable to reach the BriefReady service right now. Please wait a moment and try again.',
       0,
       'network_error'
     );
