@@ -10,7 +10,7 @@ export const config = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   geminiApiKey: (process.env.GEMINI_API_KEY ?? '').trim(),
   geminiModel:
-    (process.env.GEMINI_MODEL ?? 'gemini-2.5-flash').trim() || 'gemini-2.5-flash',
+    (process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite').trim() || 'gemini-3.5-flash-lite',
   geminiTimeoutMs: parsePositiveInt(process.env.GEMINI_TIMEOUT_MS, 25000),
   allowedOrigins: (
     process.env.ALLOWED_ORIGINS ?? 'http://localhost:5173,http://127.0.0.1:5173'
