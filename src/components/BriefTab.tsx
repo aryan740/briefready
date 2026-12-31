@@ -7,6 +7,7 @@ interface BriefTabProps {
   sections: BriefSection[];
   onUpdateSection: (key: BriefSectionKey, value: string) => void;
   onRevertSection: (key: BriefSectionKey) => void;
+  onToggleNonApplicable: (key: BriefSectionKey) => void;
   onHighlight: (highlight: SourceHighlight) => void;
   onCopyBrief: () => void;
   isCopied: boolean;
@@ -16,6 +17,7 @@ export function BriefTab({
   sections,
   onUpdateSection,
   onRevertSection,
+  onToggleNonApplicable,
   onHighlight,
   onCopyBrief,
   isCopied,
@@ -30,7 +32,7 @@ export function BriefTab({
             Editable Project Brief
           </p>
           <p className="mt-0.5 text-[12px] text-slate-ink">
-            Populated from confirmed findings only — unresolved items remain &ldquo;To be confirmed&rdquo;.
+            Original client evidence stays separated from post-intake clarifications and manual edits.
           </p>
         </div>
 
@@ -57,31 +59,49 @@ export function BriefTab({
         {sections.map((section) => {
           const isEditing = editingKey === section.key;
           const isEdited = section.provenance === 'user_edited';
+          const isClarified = section.provenance === 'client_clarified';
+          const isNA = section.nonApplicable;
 
           return (
             <section
               key={section.key}
               aria-labelledby={`brief-section-${section.key}`}
-              className="px-5 py-4"
+              className={`px-5 py-4 ${isNA ? 'bg-ivory/50' : ''}`}
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3
                     id={`brief-section-${section.key}`}
-                    className="text-[13px] font-semibold uppercase tracking-[0.06em] text-navy"
+                    className={`text-[13px] font-semibold uppercase tracking-[0.06em] ${
+                      isNA ? 'text-slate-ink' : 'text-navy'
+                    }`}
                   >
                     {section.label}
                   </h3>
-                  <span
-                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                      section.status === 'confirmed'
-                        ? 'border-teal/30 bg-teal-tint text-teal-deep'
-                        : 'border-[#9B2219]/30 bg-[#FCECEB] text-rose-ink'
-                    }`}
-                  >
-                    {section.status === 'confirmed' ? 'Confirmed' : 'To be confirmed'}
-                  </span>
-                  {isEdited ? (
+
+                  {isNA ? (
+                    <span className="inline-flex items-center rounded-full border border-rule-strong bg-ivory-muted px-2 py-0.5 text-[11px] font-medium text-slate-ink">
+                      Not applicable
+                    </span>
+                  ) : (
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                        section.status === 'confirmed'
+                          ? 'border-teal/30 bg-teal-tint text-teal-deep'
+                          : 'border-[#9B2219]/30 bg-[#FCECEB] text-rose-ink'
+                      }`}
+                    >
+                      {section.status === 'confirmed' ? 'Confirmed' : 'To be confirmed'}
+                    </span>
+                  )}
+
+                  {isClarified && !isNA ? (
+                    <span className="inline-flex items-center rounded-full border border-navy/25 bg-[#EAF2F8] px-2 py-0.5 text-[11px] font-medium text-navy">
+                      Client clarification
+                    </span>
+                  ) : null}
+
+                  {isEdited && !isNA ? (
                     <span className="inline-flex items-center rounded-full border border-navy/25 bg-ivory-muted px-2 py-0.5 text-[11px] font-medium text-navy">
                       Edited manually
                     </span>
@@ -89,7 +109,18 @@ export function BriefTab({
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
-                  {isEdited ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onToggleNonApplicable(section.key);
+                      setEditingKey(null);
+                    }}
+                    className="rounded px-2 py-1 text-[11px] font-medium text-slate-ink hover:bg-ivory-muted hover:text-navy cursor-pointer"
+                  >
+                    {isNA ? 'Restore' : 'Mark N/A'}
+                  </button>
+
+                  {!isNA && isEdited ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -103,19 +134,26 @@ export function BriefTab({
                       Revert
                     </button>
                   ) : null}
-                  <button
-                    type="button"
-                    onClick={() => setEditingKey(isEditing ? null : section.key)}
-                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11.5px] font-medium text-slate-ink hover:bg-ivory-muted hover:text-navy cursor-pointer"
-                    aria-label={isEditing ? `Finish editing ${section.label}` : `Edit ${section.label}`}
-                  >
-                    <PencilLine className="h-3 w-3" aria-hidden="true" />
-                    {isEditing ? 'Done' : 'Edit'}
-                  </button>
+
+                  {!isNA ? (
+                    <button
+                      type="button"
+                      onClick={() => setEditingKey(isEditing ? null : section.key)}
+                      className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11.5px] font-medium text-slate-ink hover:bg-ivory-muted hover:text-navy cursor-pointer"
+                      aria-label={isEditing ? `Finish editing ${section.label}` : `Edit ${section.label}`}
+                    >
+                      <PencilLine className="h-3 w-3" aria-hidden="true" />
+                      {isEditing ? 'Done' : 'Edit'}
+                    </button>
+                  ) : null}
                 </div>
               </div>
 
-              {isEditing ? (
+              {isNA ? (
+                <p className="mt-2 text-[13px] italic text-slate-ink">
+                  Marked non-applicable for this request and excluded from the readiness count.
+                </p>
+              ) : isEditing ? (
                 <div className="mt-2.5 space-y-2">
                   <textarea
                     rows={Math.max(2, Math.min(6, section.value.split('\n').length + 1))}
@@ -141,13 +179,12 @@ export function BriefTab({
                 </p>
               )}
 
-              {section.unresolvedNote && !isEdited ? (
-                <p className="mt-1.5 text-[12px] text-slate-ink">
-                  {section.unresolvedNote}
-                </p>
+              {!isNA && section.unresolvedNote && !isEdited && !isClarified ? (
+                <p className="mt-1.5 text-[12px] text-slate-ink">{section.unresolvedNote}</p>
               ) : null}
 
-              {section.evidenceRefs.length > 0 ? (
+              {/* Original immutable source quotes */}
+              {!isNA && section.evidenceRefs.length > 0 ? (
                 <div className="mt-2.5 flex flex-wrap gap-2">
                   {section.evidenceRefs.map((ref, idx) => (
                     <button
@@ -168,6 +205,23 @@ export function BriefTab({
                     </button>
                   ))}
                 </div>
+              ) : null}
+
+              {/* Post-intake client clarifications (strictly separate from source quotes) */}
+              {!isNA && section.clarifications.length > 0 ? (
+                <ul className="mt-2.5 space-y-1.5">
+                  {section.clarifications.map((c) => (
+                    <li
+                      key={c.questionId}
+                      className="rounded border-l-2 border-navy/50 bg-[#EAF2F8]/65 px-3 py-1.5 text-[12px] text-navy"
+                    >
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-ink">
+                        Post-intake client clarification (not original source quote)
+                      </span>
+                      <p className="mt-0.5">{c.statement}</p>
+                    </li>
+                  ))}
+                </ul>
               ) : null}
             </section>
           );

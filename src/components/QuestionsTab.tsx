@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   Copy,
@@ -8,17 +9,26 @@ import {
   Plus,
   RotateCcw,
 } from 'lucide-react';
-import type { ClarificationQuestion, QuestionPriority } from '@shared/briefBuilder';
+import {
+  assessClientAnswer,
+  type BriefSection,
+  type ClarificationQuestion,
+  type QuestionPriority,
+} from '@shared/briefBuilder';
 import { REQUIREMENT_CATEGORY_LABELS } from '@shared/schemas';
 import { formatSingleQuestionText } from '@shared/export';
 import type { SourceHighlight } from './SourceViewer';
 
 interface QuestionsTabProps {
   questions: ClarificationQuestion[];
+  briefSections: BriefSection[];
   onUpdateQuestion: (id: string, text: string) => void;
   onRevertQuestion: (id: string) => void;
   onUpdateAnswer: (id: string, answer: string) => void;
-  onToggleResolved: (id: string) => void;
+  onUpdateApprovedStatement: (id: string, statement: string) => void;
+  onApproveClarification: (id: string) => void;
+  onMarkNeedsFollowup: (id: string) => void;
+  onReopenClarification: (id: string) => void;
   onAddQuestion: (priority: QuestionPriority, question: string, reason: string) => void;
   onCopyAll: () => void;
   onCopyOne: (id: string, text: string) => void;
@@ -34,10 +44,14 @@ const PRIORITY_STYLE: Record<QuestionPriority, string> = {
 
 export function QuestionsTab({
   questions,
+  briefSections,
   onUpdateQuestion,
   onRevertQuestion,
   onUpdateAnswer,
-  onToggleResolved,
+  onUpdateApprovedStatement,
+  onApproveClarification,
+  onMarkNeedsFollowup,
+  onReopenClarification,
   onAddQuestion,
   onCopyAll,
   onCopyOne,
@@ -51,6 +65,7 @@ export function QuestionsTab({
   const [newReason, setNewReason] = useState('');
 
   const resolvedCount = questions.filter((q) => q.resolved).length;
+  const sectionLabelMap = new Map(briefSections.map((s) => [s.key, s.label]));
 
   const handleAdd = (event: React.FormEvent) => {
     event.preventDefault();
@@ -70,11 +85,11 @@ export function QuestionsTab({
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rule-strong bg-paper px-4 py-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.12em] text-navy">
-            Client Clarification Questions
+            Client Clarification Workflow
           </p>
           <p className="mt-0.5 text-[12px] text-slate-ink">
-            Prioritised High → Low by scope, timeline, budget, dependency &amp; acceptance impact ·{' '}
-            <span className="font-mono tabular-nums">{resolvedCount}/{questions.length}</span> resolved
+            Record client replies separately from original quotes, then explicitly approve updates into the Brief ·{' '}
+            <span className="font-mono tabular-nums">{resolvedCount}/{questions.length}</span> approved
           </p>
         </div>
 
@@ -163,7 +178,7 @@ export function QuestionsTab({
             No open clarification questions generated.
           </p>
           <p className="mt-1 text-[12.5px] text-slate-ink">
-            All extracted categories were confirmed without detected conflicts. Add a custom question above if needed.
+            Add a custom question above if you want to confirm extra details before starting.
           </p>
         </div>
       ) : (
@@ -172,14 +187,21 @@ export function QuestionsTab({
             const isEditing = editingId === q.id;
             const isEdited = q.provenance === 'user_edited';
             const isManual = q.provenance === 'user_added';
+            const isApproved = q.clarificationStatus === 'approved';
+            const isFollowup = q.clarificationStatus === 'needs_followup';
+            const quality = assessClientAnswer(q.clientAnswer);
+            const targetSectionLabel =
+              sectionLabelMap.get(q.linkedSectionKey) ?? q.linkedSectionKey;
 
             return (
               <li
                 key={q.id}
                 className={`rounded-lg border p-4 transition-colors ${
-                  q.resolved
-                    ? 'border-teal/35 bg-teal-tint/40'
-                    : 'border-rule-strong bg-paper'
+                  isApproved
+                    ? 'border-teal/40 bg-teal-tint/35'
+                    : isFollowup
+                      ? 'border-[#D97706]/45 bg-[#FEF5E7]/45'
+                      : 'border-rule-strong bg-paper'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -195,6 +217,16 @@ export function QuestionsTab({
                     <span className="font-mono text-[10px] uppercase tracking-wider text-slate-ink">
                       {REQUIREMENT_CATEGORY_LABELS[q.category]}
                     </span>
+                    {isApproved ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-teal/35 bg-teal px-2 py-0.5 text-[10.5px] font-medium text-white">
+                        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                        Applied to {targetSectionLabel}
+                      </span>
+                    ) : isFollowup ? (
+                      <span className="inline-flex items-center rounded-full border border-[#D97706]/40 bg-[#FEF5E7] px-2 py-0.5 text-[10.5px] font-medium text-amber-ink">
+                        Needs follow-up
+                      </span>
+                    ) : null}
                     {isManual ? (
                       <span className="rounded-full border border-navy/25 bg-ivory-muted px-2 py-0.5 text-[10.5px] font-medium text-navy">
                         Manual
@@ -215,7 +247,7 @@ export function QuestionsTab({
                           setEditingId(null);
                         }}
                         className="rounded p-1.5 text-slate-ink hover:bg-ivory-muted hover:text-navy cursor-pointer"
-                        title="Revert question to original"
+                        title="Revert question text"
                         aria-label={`Revert question ${idx + 1}`}
                       >
                         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -243,19 +275,6 @@ export function QuestionsTab({
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                       )}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onToggleResolved(q.id)}
-                      aria-pressed={q.resolved}
-                      className={`ml-1 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
-                        q.resolved
-                          ? 'border-teal bg-teal text-white'
-                          : 'border-rule-strong bg-ivory text-slate-ink hover:border-teal hover:text-teal-deep'
-                      }`}
-                    >
-                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                      {q.resolved ? 'Resolved' : 'Resolve'}
-                    </button>
                   </div>
                 </div>
 
@@ -279,7 +298,10 @@ export function QuestionsTab({
                 </p>
 
                 {q.evidence ? (
-                  <div className="mt-2.5 flex flex-wrap gap-2">
+                  <div className="mt-2.5">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-ink">
+                      Original client quote (immutable)
+                    </span>
                     <button
                       type="button"
                       onClick={() =>
@@ -288,11 +310,11 @@ export function QuestionsTab({
                           end: q.evidence!.end,
                           secondaryStart: q.secondaryEvidence?.start,
                           secondaryEnd: q.secondaryEvidence?.end,
-                          label: `Q${idx + 1} evidence`,
+                          label: `Q${idx + 1} original evidence`,
                           tone: q.secondaryEvidence ? 'conflict' : 'unclear',
                         })
                       }
-                      className="flex w-full items-start justify-between gap-3 border-l-2 border-amber-ink/60 bg-ivory/75 px-3 py-2 text-left transition-colors hover:bg-[#FEF5E7] cursor-pointer"
+                      className="mt-1 flex w-full items-start justify-between gap-3 border-l-2 border-amber-ink/60 bg-ivory/75 px-3 py-2 text-left transition-colors hover:bg-[#FEF5E7] cursor-pointer"
                     >
                       <span className="font-serif text-[12.5px] italic text-navy">
                         &ldquo;{q.evidence.quote}&rdquo;
@@ -310,21 +332,100 @@ export function QuestionsTab({
                   </div>
                 ) : null}
 
-                <div className="mt-3">
+                <div className="mt-3 space-y-2 border-t border-rule pt-3">
                   <label
                     htmlFor={`q-answer-${q.id}`}
-                    className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-ink"
+                    className="block text-[10.5px] font-semibold uppercase tracking-wider text-navy"
                   >
-                    Client reply (optional — keeps original quote intact)
+                    Client reply (stored separately as post-intake clarification)
                   </label>
                   <textarea
                     id={`q-answer-${q.id}`}
-                    rows={1}
+                    rows={2}
+                    disabled={isApproved}
                     value={q.clientAnswer}
                     onChange={(event) => onUpdateAnswer(q.id, event.target.value)}
-                    placeholder="Record the client's response once received…"
-                    className="mt-1 w-full rounded border border-rule bg-ivory/40 px-2.5 py-1.5 text-[12.5px] text-navy placeholder:text-slate-ink/55 focus:border-teal focus:bg-white focus:outline-none"
+                    placeholder="Record the client's reply here…"
+                    className="w-full rounded border border-rule-strong bg-white px-2.5 py-1.5 text-[13px] text-navy placeholder:text-slate-ink/55 focus:border-teal focus:outline-none disabled:bg-ivory/60 disabled:text-slate-ink"
                   />
+
+                  {!isApproved && !quality.isEmpty && quality.isAmbiguous ? (
+                    <div
+                      role="status"
+                      className="flex items-start gap-2 rounded border border-[#D97706]/35 bg-[#FEF5E7] px-3 py-2 text-[12px] text-amber-ink"
+                    >
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        {quality.warning}{' '}
+                        <span className="font-mono text-[11px]">
+                          [{quality.matchedTerms.join(', ')}]
+                        </span>
+                      </span>
+                    </div>
+                  ) : null}
+
+                  {!isApproved && !quality.isEmpty && !quality.isAmbiguous ? (
+                    <div>
+                      <label
+                        htmlFor={`q-approved-${q.id}`}
+                        className="block text-[10.5px] font-semibold uppercase tracking-wider text-slate-ink"
+                      >
+                        Approved requirement wording for &ldquo;{targetSectionLabel}&rdquo;
+                      </label>
+                      <input
+                        id={`q-approved-${q.id}`}
+                        type="text"
+                        value={q.approvedStatement || q.clientAnswer}
+                        onChange={(event) => onUpdateApprovedStatement(q.id, event.target.value)}
+                        className="mt-1 w-full rounded border border-rule bg-ivory/40 px-2.5 py-1.5 text-[12.5px] text-navy focus:border-teal focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                  ) : null}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    {isApproved ? (
+                      <>
+                        <span className="text-[12px] text-teal-deep">
+                          Applied to <strong>{targetSectionLabel}</strong> as a client clarification.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onReopenClarification(q.id)}
+                          className="inline-flex items-center gap-1 rounded border border-rule-strong bg-paper px-3 py-1 text-xs font-medium text-navy hover:border-navy hover:bg-ivory-muted cursor-pointer"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                          Reopen &amp; revert
+                        </button>
+                      </>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={quality.isEmpty || quality.isAmbiguous}
+                          onClick={() => onApproveClarification(q.id)}
+                          className="inline-flex items-center gap-1.5 rounded bg-navy px-3 py-1.5 text-xs font-semibold text-lime transition-colors hover:bg-navy-ink disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                          title={
+                            quality.isAmbiguous
+                              ? 'Reply is still ambiguous — resolve ambiguity before approving'
+                              : `Apply approved wording to ${targetSectionLabel}`
+                          }
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Approve &amp; apply to brief
+                        </button>
+
+                        {!quality.isEmpty ? (
+                          <button
+                            type="button"
+                            onClick={() => onMarkNeedsFollowup(q.id)}
+                            className="inline-flex items-center gap-1 rounded border border-rule-strong bg-ivory px-3 py-1.5 text-xs font-medium text-navy hover:bg-ivory-muted cursor-pointer"
+                          >
+                            Keep unresolved (follow-up)
+                          </button>
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </li>
             );

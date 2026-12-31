@@ -136,7 +136,7 @@ export function App() {
             {/* Editorial lead */}
             <div className="lg:col-start-1 lg:row-start-1">
               <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-teal-deep">
-                Phase 4 · Evidence-Backed Brief
+                BriefReady · Evidence-Backed Scoping
               </p>
               <h1 className="mt-3 font-serif text-[34px] font-medium leading-[1.12] tracking-[-0.02em] text-navy sm:text-[42px]">
                 Start with the exact words your client sent.

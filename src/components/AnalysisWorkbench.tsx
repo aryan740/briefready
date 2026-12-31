@@ -14,11 +14,16 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import {
+  applyClarificationApproval,
+  assessClientAnswer,
   buildWorkspaceDraft,
+  reopenClarification,
+  toggleSectionNonApplicable,
   type BriefSectionKey,
   type QuestionPriority,
   type WorkspaceDraft,
 } from '@shared/briefBuilder';
+import { assessScopeReadiness } from '@shared/readiness';
 import {
   formatBriefMarkdown,
   formatBriefPlainText,
@@ -35,6 +40,7 @@ import { BriefTab } from './BriefTab';
 import { ChecklistTab } from './ChecklistTab';
 import { PrintBrief } from './PrintBrief';
 import { QuestionsTab } from './QuestionsTab';
+import { ReadinessStrip } from './ReadinessStrip';
 import { SourceViewer, type SourceHighlight } from './SourceViewer';
 import { VerificationReportPanel } from './VerificationReportPanel';
 
@@ -116,6 +122,10 @@ export function AnalysisWorkbench({ result, onNewRequest }: AnalysisWorkbenchPro
   }, [result.requirements, statusFilter]);
 
   const openQuestionsCount = draft.questions.filter((q) => !q.resolved).length;
+  const readiness = useMemo(
+    () => assessScopeReadiness(draft, result.conflicts),
+    [draft, result.conflicts]
+  );
 
   const triggerCopy = async (key: string, text: string) => {
     const ok = await copyToClipboard(text);
@@ -247,22 +257,59 @@ export function AnalysisWorkbench({ result, onNewRequest }: AnalysisWorkbenchPro
     }));
   };
 
+  const handleToggleNonApplicable = (key: BriefSectionKey) => {
+    setDraft((prev) => toggleSectionNonApplicable(prev, key));
+  };
+
   const handleUpdateAnswer = (id: string, answer: string) => {
     setDraft((prev) => ({
       ...prev,
+      questions: prev.questions.map((q) => {
+        if (q.id !== id) return q;
+        const quality = assessClientAnswer(answer);
+        return {
+          ...q,
+          clientAnswer: answer,
+          approvedStatement:
+            q.approvedStatement && q.approvedStatement !== q.clientAnswer
+              ? q.approvedStatement
+              : answer,
+          clarificationStatus: quality.isEmpty
+            ? 'open'
+            : quality.isAmbiguous
+              ? 'needs_followup'
+              : 'answer_recorded',
+        };
+      }),
+    }));
+  };
+
+  const handleUpdateApprovedStatement = (id: string, statement: string) => {
+    setDraft((prev) => ({
+      ...prev,
       questions: prev.questions.map((q) =>
-        q.id === id ? { ...q, clientAnswer: answer } : q
+        q.id === id ? { ...q, approvedStatement: statement } : q
       ),
     }));
   };
 
-  const handleToggleQuestionResolved = (id: string) => {
+  const handleApproveClarification = (id: string) => {
+    setDraft((prev) => applyClarificationApproval(prev, id));
+  };
+
+  const handleMarkNeedsFollowup = (id: string) => {
     setDraft((prev) => ({
       ...prev,
       questions: prev.questions.map((q) =>
-        q.id === id ? { ...q, resolved: !q.resolved } : q
+        q.id === id
+          ? { ...q, clarificationStatus: 'needs_followup', resolved: false }
+          : q
       ),
     }));
+  };
+
+  const handleReopenClarification = (id: string) => {
+    setDraft((prev) => reopenClarification(prev, id));
   };
 
   const handleAddQuestion = (
@@ -278,14 +325,18 @@ export function AnalysisWorkbench({ result, onNewRequest }: AnalysisWorkbenchPro
           id: `manual-q-${Date.now()}`,
           priority,
           category: 'constraints_exclusions',
+          linkedSectionKey: 'exclusions',
+          conflictId: null,
           question,
           originalQuestion: question,
           reason,
           evidence: null,
           secondaryEvidence: null,
           provenance: 'user_added',
+          clarificationStatus: 'open',
           resolved: false,
           clientAnswer: '',
+          approvedStatement: '',
         },
       ],
     }));
@@ -481,6 +532,9 @@ export function AnalysisWorkbench({ result, onNewRequest }: AnalysisWorkbenchPro
           </div>
         </div>
 
+        {/* Transparent scope readiness indicator */}
+        <ReadinessStrip readiness={readiness} />
+
         {/* Responsive split workbench */}
         <div className="grid gap-6 lg:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.28fr)] lg:items-start lg:gap-8">
           <div className="order-2 lg:order-1">
@@ -554,6 +608,7 @@ export function AnalysisWorkbench({ result, onNewRequest }: AnalysisWorkbenchPro
                   sections={draft.briefSections}
                   onUpdateSection={handleUpdateBriefSection}
                   onRevertSection={handleRevertBriefSection}
+                  onToggleNonApplicable={handleToggleNonApplicable}
                   onHighlight={setActiveHighlight}
                   onCopyBrief={() =>
                     triggerCopy('brief-tab', formatBriefMarkdown(result, draft))
@@ -729,10 +784,14 @@ export function AnalysisWorkbench({ result, onNewRequest }: AnalysisWorkbenchPro
               ) : activeTab === 'questions' ? (
                 <QuestionsTab
                   questions={draft.questions}
+                  briefSections={draft.briefSections}
                   onUpdateQuestion={handleUpdateQuestion}
                   onRevertQuestion={handleRevertQuestion}
                   onUpdateAnswer={handleUpdateAnswer}
-                  onToggleResolved={handleToggleQuestionResolved}
+                  onUpdateApprovedStatement={handleUpdateApprovedStatement}
+                  onApproveClarification={handleApproveClarification}
+                  onMarkNeedsFollowup={handleMarkNeedsFollowup}
+                  onReopenClarification={handleReopenClarification}
                   onAddQuestion={handleAddQuestion}
                   onCopyAll={() =>
                     triggerCopy('questions-all', formatQuestionsText(draft.questions))
