@@ -8,6 +8,10 @@ export const CRITICAL_SECTION_KEYS: readonly BriefSectionKey[] = [
   'timeline',
 ];
 
+export function isCriticalSectionKey(key: BriefSectionKey): boolean {
+  return CRITICAL_SECTION_KEYS.includes(key);
+}
+
 export const READINESS_DISCLAIMER =
   'Scope readiness reflects documented brief completeness only — it is not AI accuracy, legal approval, or a guarantee that a project is ready for development.';
 

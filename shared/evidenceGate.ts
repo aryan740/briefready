@@ -287,7 +287,7 @@ export function detectSourceConflicts(sourceText: string): DetectedConflict[] {
   const exclusionRe =
     /\b(?:do\s+not\s+(?:need|include|want|build)|don't\s+(?:need|include)|not\s+(?:need|needed|required|included|in\s+scope)|without\s+|no\s+(?:need|plans?|mobile|native|ios|android|sms|insurance|payment|blog|cms|medical)|exclude\w*|out\s+of\s+scope|won't\s+need)\b/i;
   const inclusionRe =
-    /\b(?:need(?:s|ed)?|must\s+(?:have|include)|require(?:s|d)?|include(?:s|d)?|want(?:s|ed|ing)?|should\s+(?:have|include)|mentioned\s+wanting|asked\s+(?:for|if)|worth\s+scoping)\b/i;
+    /\b(?:need(?:s|ed)?|must\s+(?:have|include|support|be\s+able\s+to)|require(?:s|d)?|include(?:s|d)?|want(?:s|ed|ing)?|should\s+(?:have|include|support)|mentioned\s+wanting|asked\s+(?:for|if)|worth\s+scoping)\b/i;
 
   const scopeExclusionGuard =
     /\b(?:phase\s*[2-9]|later\s+phase|future\s+phase|down\s+the\s+road|separately|after\s+launch|post[\s-]launch|if\s+budget\s+allows|nice[\s-]to[\s-]have|optional(?:ly)?)\b/i;

@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -37,7 +39,7 @@ export function createApp(options: CreateAppOptions = {}) {
     })
   );
 
-  // Scope strict CORS allowlist to /api routes only.
+  // Scope strict CORS allowlist to /api routes only (never block same-origin static assets).
   app.use(
     '/api',
     cors((req, callback) => {
@@ -49,6 +51,19 @@ export function createApp(options: CreateAppOptions = {}) {
           allowedHeaders: ['Content-Type'],
         });
         return;
+      }
+      try {
+        const originUrl = new URL(origin);
+        if (req.headers.host && originUrl.host === req.headers.host) {
+          callback(null, {
+            origin: true,
+            methods: ['GET', 'POST', 'OPTIONS'],
+            allowedHeaders: ['Content-Type'],
+          });
+          return;
+        }
+      } catch {
+        // Invalid Origin header — fall through to reject
       }
       callback(new Error('Origin not allowed by CORS policy'));
     })
@@ -174,6 +189,16 @@ export function createApp(options: CreateAppOptions = {}) {
       code: 'not_found',
     });
   });
+
+  // Optionally serve the built Vite frontend from this process (always after /api routes).
+  if (config.serveStatic) {
+    const __dirname = path.dirname(fileURLToPath(import.meta.url));
+    const distPath = path.resolve(__dirname, '../../dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
 
   // Safe error handler — never leaks stack traces, raw input, or credentials.
   app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {

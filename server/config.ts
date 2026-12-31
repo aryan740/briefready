@@ -19,6 +19,7 @@ export const config = {
     .map((origin) => origin.trim())
     .filter(Boolean),
   analyzeRateLimitMax: parsePositiveInt(process.env.ANALYZE_RATE_LIMIT_MAX, 20),
+  serveStatic: process.env.SERVE_STATIC === 'true',
 } as const;
 
 export function isGeminiConfigured(): boolean {

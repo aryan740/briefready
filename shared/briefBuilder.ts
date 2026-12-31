@@ -406,15 +406,13 @@ function buildConflictQuestion(conflict: DetectedConflict): ClarificationQuestio
     priority: 'high',
     category,
     linkedSectionKey:
-      conflict.type === 'scope'
-        ? 'exclusions'
-        : conflict.type === 'deadline'
-          ? 'timeline'
-          : conflict.type === 'budget'
-            ? 'budget'
-            : conflict.type === 'responsibility'
-              ? 'client_responsibilities'
-              : 'deliverables_features',
+      conflict.type === 'deadline'
+        ? 'timeline'
+        : conflict.type === 'budget'
+          ? 'budget'
+          : conflict.type === 'responsibility'
+            ? 'client_responsibilities'
+            : 'deliverables_features',
     conflictId: conflict.id,
     question: questionByType[conflict.type],
     originalQuestion: questionByType[conflict.type],
@@ -590,14 +588,29 @@ export function reopenClarification(
   };
 }
 
+const NON_APPLICABLE_ALLOWED_KEYS: ReadonlySet<BriefSectionKey> = new Set([
+  'exclusions',
+  'client_responsibilities',
+  'developer_responsibilities',
+  'acceptance_criteria',
+]);
+
+export function canMarkSectionNonApplicable(key: BriefSectionKey): boolean {
+  return NON_APPLICABLE_ALLOWED_KEYS.has(key);
+}
+
 /**
- * Marks a genuinely non-applicable brief section (e.g., no exclusions needed)
- * so it is excluded cleanly from the readiness denominator. Reversible anytime.
+ * Marks a genuinely non-applicable NON-CRITICAL brief section (e.g., no exclusions needed)
+ * so it is excluded cleanly from the readiness denominator.
+ * Critical sections (Objective, Deliverables, Budget, Timeline) cannot be hidden as N/A.
  */
 export function toggleSectionNonApplicable(
   draft: WorkspaceDraft,
   sectionKey: BriefSectionKey
 ): WorkspaceDraft {
+  if (!canMarkSectionNonApplicable(sectionKey)) {
+    return draft;
+  }
   return {
     ...draft,
     briefSections: draft.briefSections.map((section) => {
