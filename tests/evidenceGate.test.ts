@@ -195,13 +195,22 @@ Timing: ideally live by the end of next month, though we're flexible about movin
     expect(gated.verificationReport.downgradedCount).toBe(1);
   });
 
-  it('detects commercial model and timezone conflicts inside single contrast sentences', () => {
-    const text =
+  it('detects timezone conflicts while NOT falsely flagging optional maintenance retainers, phased delivery, or deferred scope', () => {
+    const meridianStyle =
       'Reception currently schedules strictly in EST, though our practice manager asked whether patients can see slots in their local timezone. Estimated budget is roughly $9,000 fixed price, with an optional monthly retainer later for maintenance.';
-    const conflicts = detectSourceConflicts(text);
+    const conflicts = detectSourceConflicts(meridianStyle);
     const types = conflicts.map((c) => c.type);
     expect(types).toContain('timezone');
-    expect(types).toContain('budget');
+    // Optional post-launch retainer MUST NOT be falsely flagged as a budget contradiction!
+    expect(types).not.toContain('budget');
+
+    const phased =
+      'We do not need a native mobile app for V1. Down the road in phase 2 we may want an iOS app if budget allows. V1 launches before summer, with phase 2 flexible in Q3.';
+    expect(detectSourceConflicts(phased)).toHaveLength(0);
+
+    const conditionalPricing =
+      'We prefer a fixed-price quote of $10,000, or alternatively an hourly arrangement for ongoing support.';
+    expect(detectSourceConflicts(conditionalPricing)).toHaveLength(0);
   });
 
   it('detects prompt-injection signals heuristically', () => {

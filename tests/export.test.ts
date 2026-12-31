@@ -93,7 +93,7 @@ describe('Phase 4 export formatters', () => {
     expect(md).toContain('[Added manually — not from client request]');
     expect(md).toContain('Explicitly Excluded (Out of Scope)');
     expect(md).toContain('No SMS reminders');
-    expect(md).toContain('Client reply: Targeting mid-May.');
+    expect(md).toContain('Client reply (post-intake): Targeting mid-May.');
     expect(md).toContain('does not guarantee semantic accuracy');
 
     const txt = formatBriefPlainText(analysis, draft);
@@ -112,10 +112,10 @@ describe('Phase 4 export formatters', () => {
 
     const allQ = formatQuestionsText(draft.questions);
     expect(allQ).toContain('1. [HIGH · RESOLVED]');
-    expect(allQ).toContain('Client reply: Targeting mid-May.');
+    expect(allQ).toContain('Client reply (post-intake): Targeting mid-May.');
 
     const singleQ = formatSingleQuestionText(draft.questions[0]);
-    expect(singleQ).toContain('[HIGH]');
-    expect(singleQ).toContain('Client reply: Targeting mid-May.');
+    expect(singleQ).toContain('[HIGH · RESOLVED]');
+    expect(singleQ).toContain('Client reply (post-intake): Targeting mid-May.');
   });
 });
