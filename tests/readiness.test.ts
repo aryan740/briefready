@@ -97,6 +97,12 @@ describe('Scope Readiness Assessment (Phase 5)', () => {
     expect(readiness.status).toBe('ready');
     expect(readiness.label).toBe('Ready for scoping');
 
+    // Critical sections CANNOT be hidden as N/A
+    draft = toggleSectionNonApplicable(draft, 'budget');
+    draft = toggleSectionNonApplicable(draft, 'timeline');
+    expect(draft.briefSections.find((s) => s.key === 'budget')!.nonApplicable).toBe(false);
+    expect(draft.briefSections.find((s) => s.key === 'timeline')!.nonApplicable).toBe(false);
+
     // Reversible
     draft = toggleSectionNonApplicable(draft, 'exclusions');
     expect(assessScopeReadiness(draft, analysis.conflicts).applicableSections).toBe(7);
