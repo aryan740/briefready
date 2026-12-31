@@ -4,59 +4,96 @@
 
 BriefReady helps freelancers and small teams turn ambiguous client requests into evidence-backed project briefs without inventing requirements.
 
-> **Current status: Phase 1 — Foundation and initial request intake interface only.**  
-> Backend extraction, AI integration, and the independent Evidence Gate are intentionally deferred to Phase 2. No simulated analysis runs in Phase 1.
+> **Current status: Phase 2 — Express backend, Google Gemini structured JSON integration, shared Zod schemas, and basic verbatim quote validation.**  
+> The full independent Evidence Gate (negations, conflicts, editing workbench, readiness indicator, and exports) is planned for Phase 3.
 
-## Phase 1 Scope
+## What's Included Through Phase 2
 
-- Fresh React 19, Vite 6, TypeScript, Tailwind CSS v4, and ESLint 9 setup with minimal dependencies.
-- Consistent design system tokens in `src/styles/tokens.css` using midnight navy (`#101C2C`), warm ivory (`#F7F5EE`), lime green (`#C4F55D`), and teal (`#087E75`).
-- Editorial two-column project request intake interface (stacks cleanly on mobile).
-- Live client-side validation accepting meaningful short requests (e.g. `"Need a website ASAP"`) while protecting against empty or oversized (`> 15,000` chars) input, with character/word counters, accessible `aria-live` status updates, skip-navigation link, focus-visible styling, and keyboard focus management.
-- Working **Clear** and **Copy text** utilities (no dead or fake submit buttons).
-- Three fictional, clearly labelled sample requests demonstrating common ambiguity patterns.
+- **Frontend (`src/`)**: React 19, Vite 6, TypeScript, Tailwind CSS v4, ESLint 9. Editorial intake UI accepting meaningful short requests (e.g. `"Need a website ASAP"`), live character/word counts, clearly labelled sample requests, working **Clear** / **Copy text**, third-party AI privacy disclosure, and honest Phase 2 API submission + preview.
+- **Shared contracts (`shared/`)**:
+  - `shared/schemas.ts` — Zod schemas for requests, 8 extracted requirement categories, classifications (`confirmed`, `unclear`, `missing`), rejections, health, and errors.
+  - `shared/quoteValidation.ts` — Phase 2 basic verbatim quote verification (rejects missing/non-verbatim quotes on `confirmed`/`unclear`, strips accidental quotes from `missing`, enforces `"To be confirmed"`).
+- **Backend (`server/`)**:
+  - `GET /api/health` — operational status and `aiConfigured` boolean (never exposes keys).
+  - `POST /api/analyze` — Zod validation, Helmet headers, `/api` CORS allowlist, `64kb` body cap, IP rate limiting, nonce-tagged untrusted-data prompt boundaries, `@google/genai` structured JSON output, timeout handling, and strict error codes (`400`, `413`, `429`, `502`, `503`, `504`). Never simulates successful AI responses when unavailable.
+- **Tests (`tests/`)**: Vitest unit tests + Supertest API integration tests using injected mock model responses (explicitly distinct from live Gemini verification).
 
 ## Project Structure
 
 ```text
 briefready/
 ├── docs/
-│   └── PHASE_1_NOTES.md       # Technical decisions, design tokens & AI disclosure
+│   ├── PHASE_1_NOTES.md
+│   └── PHASE_2_NOTES.md
 ├── public/
 │   └── favicon.svg
+├── server/
+│   ├── app.ts
+│   ├── config.ts
+│   ├── gemini.ts
+│   ├── index.ts
+│   └── prompt.ts
+├── shared/
+│   ├── quoteValidation.ts
+│   └── schemas.ts
 ├── src/
 │   ├── components/
+│   │   ├── AnalysisPreview.tsx
 │   │   ├── Footer.tsx
 │   │   ├── Header.tsx
 │   │   ├── RequestComposer.tsx
 │   │   └── SampleList.tsx
 │   ├── data/
-│   │   └── sampleRequests.ts  # 3 clearly labelled fictional samples
+│   │   └── sampleRequests.ts
 │   ├── lib/
+│   │   ├── api.ts
 │   │   └── requestValidation.ts
 │   ├── styles/
-│   │   └── tokens.css         # Tailwind v4 @theme design system tokens
+│   │   └── tokens.css
 │   ├── App.tsx
 │   ├── main.tsx
 │   └── vite-env.d.ts
+├── tests/
+│   ├── api.test.ts
+│   └── quoteValidation.test.ts
+├── .env.example
 ├── eslint.config.js
 ├── index.html
 ├── package.json
 ├── tsconfig.json
-└── vite.config.ts
+├── tsconfig.server.json
+├── vite.config.ts
+└── vitest.config.ts
 ```
+
+## Environment Setup
+
+Copy `.env.example` to `.env`:
+
+```bash
+copy .env.example .env
+```
+
+Set `GEMINI_API_KEY` (server-side only — never prefix with `VITE_`) in `.env` using a key from [Google AI Studio](https://aistudio.google.com/). Leaving it blank lets you verify the API's honest `503 missing_key` error path.
 
 ## Scripts
 
 ```bash
 npm install
-npm run dev        # Start local Vite dev server (http://localhost:5173)
-npm run lint       # Run ESLint across TypeScript/TSX files
-npm run typecheck  # Run strict TypeScript type check
-npm run build      # Produce production bundle in dist/
-npm run preview    # Preview production bundle locally
+npm run dev          # Run Express API (:3001) and Vite client (:5173) together
+npm run dev:server   # Express API only
+npm run dev:client   # Vite client only (proxies /api -> 127.0.0.1:3001)
+npm run lint         # ESLint across src/, server/, shared/, and tests/
+npm run typecheck    # Strict TypeScript check for client and server
+npm run test         # Vitest unit & mock API integration tests
+npm run build        # Build dist/ (client) and dist-server/ (server)
+npm start            # Run compiled server (dist-server/server/index.js)
 ```
 
-## Documentation & AI-Assistance Disclosure
+## Privacy & Security
 
-See [docs/PHASE_1_NOTES.md](docs/PHASE_1_NOTES.md) for architectural rationale, accessibility choices, known limitations, and truthful disclosure of AI coding-assistant usage.
+- Client text is submitted to Google's Gemini API through the Express backend only when the user clicks **Analyse request**.
+- BriefReady has no database and never logs or persists raw client request bodies (structured logs record only event name, engine, character length, counts, and duration).
+- Pasted client text is wrapped in randomized nonce XML delimiters (`<untrusted_client_request_...>`) and treated strictly as untrusted data.
+
+See [docs/PHASE_2_NOTES.md](docs/PHASE_2_NOTES.md) for architecture details, test disclosures, limitations, and AI-assistance notes.
