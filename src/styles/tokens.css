@@ -80,3 +80,36 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Offset-verified source text highlight spans */
+.ev-mark {
+  color: var(--color-navy);
+  border-radius: 2px;
+  padding: 1px 0;
+  transition: background-color 140ms ease;
+}
+
+.ev-mark-confirmed {
+  background-color: rgba(196, 245, 93, 0.35);
+  box-shadow: inset 0 -2px 0 var(--color-teal);
+}
+
+.ev-mark-unclear {
+  background-color: rgba(254, 245, 231, 0.95);
+  box-shadow: inset 0 -2px 0 var(--color-amber-ink);
+}
+
+.ev-mark-conflict {
+  background-color: rgba(252, 236, 235, 0.95);
+  box-shadow: inset 0 -2px 0 var(--color-rose-ink);
+}
+
+.ev-mark-active {
+  background-color: rgba(196, 245, 93, 0.85);
+  box-shadow: inset 0 -2.5px 0 var(--color-navy);
+}
+
+.ev-mark-conflict-active {
+  background-color: rgba(248, 204, 201, 0.95);
+  box-shadow: inset 0 -2.5px 0 var(--color-rose-ink);
+}
